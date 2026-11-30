@@ -9,6 +9,7 @@ use App\Http\Controllers\DataMaster\AktivitasController;
 use App\Http\Controllers\DataMaster\AspekPerkembanganController;
 use App\Http\Controllers\DataMaster\StrategiPembelajaranController;
 use App\Http\Controllers\Guru\AlternatifStrategiController;
+use App\Http\Controllers\Guru\DashboardController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
 use App\Http\Controllers\Guru\ObservasiController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
@@ -56,7 +57,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/{guru}/reset-kata-sandi', 'resetKataSandi')->name('reset-kata-sandi');
         });
 
-    Route::view('/guru/dashboard', 'guru.dashboard')
+    // PBI-14 Dashboard Guru: ringkasan data dari seluruh fitur guru.
+    Route::get('/guru/dashboard', [DashboardController::class, 'index'])
         ->middleware('peran:guru')
         ->name('guru.dashboard');
 
