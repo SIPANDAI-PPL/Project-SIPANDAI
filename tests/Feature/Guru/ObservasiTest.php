@@ -8,6 +8,7 @@ use App\Models\Anak;
 use App\Models\AspekPerkembangan;
 use App\Models\Kelas;
 use App\Models\Observasi;
+use App\Models\ObservasiDraf;
 use App\Models\StrategiPembelajaran;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 // Fitur: PBI-07 Formulir Pencatatan Observasi per Anak
+// Fitur: PBI-09 Penyimpanan Draf Observasi Otomatis
 class ObservasiTest extends TestCase
 {
     use RefreshDatabase;
@@ -128,6 +130,10 @@ class ObservasiTest extends TestCase
 
         parent::tearDown();
     }
+
+    /* =====================================================================
+     * PBI-07 Formulir Pencatatan Observasi per Anak
+     * ===================================================================== */
 
     /**
      * TC-07-01
@@ -441,6 +447,403 @@ class ObservasiTest extends TestCase
         $this->assertDatabaseCount('observasi', 0);
     }
 
+    /* =====================================================================
+     * PBI-09 Penyimpanan Draf Observasi Otomatis
+     * ===================================================================== */
+
+    /**
+     * TC-09-00
+     * Login guru (prasyarat): guru yang sudah login diarahkan ke dashboard guru.
+     */
+    public function test_tc_09_00_guru_login_diarahkan_ke_dashboard(): void
+    {
+        $this->actingAs($this->guru)
+            ->get(route('dashboard'))
+            ->assertRedirect(route($this->guru->ruteDashboard()));
+
+        $this->assertAuthenticatedAs($this->guru);
+    }
+
+    /**
+     * TC-09-01
+     * Membuka formulir observasi (belum ada draf).
+     */
+    public function test_tc_09_01_membuka_formulir_observasi(): void
+    {
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('Formulir Observasi Perkembangan')
+            ->assertSee('Belum ada perubahan')
+            ->assertSee('Formulir baru')
+            ->assertDontSee('Melanjutkan draf terakhir')
+            ->assertViewHas('draf', fn ($draf) => $draf === null);
+    }
+
+    /**
+     * TC-09-02
+     * Mengubah isian formulir: formulir memantau setiap perubahan isian
+     * dan memiliki alamat penyimpanan draf.
+     */
+    public function test_tc_09_02_formulir_mendeteksi_perubahan_isian(): void
+    {
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('data-url-draf="'.route('guru.observasi.draf.simpan').'"', false)
+            ->assertSee("form.addEventListener('input', tandaiBerubah)", false)
+            ->assertSee("form.addEventListener('change', tandaiBerubah)", false);
+    }
+
+    /**
+     * TC-09-03
+     * Menyimpan draf otomatis setelah guru berhenti mengisi beberapa saat.
+     */
+    public function test_tc_09_03_menyimpan_draf_otomatis(): void
+    {
+        // Penyimpanan otomatis berjalan ±2 detik setelah guru berhenti mengisi.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertSee('const JEDA_MS = 2000', false);
+
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk()
+            ->assertJson(['status' => 'tersimpan']);
+
+        $draf = ObservasiDraf::where('guru_id', $this->guru->id)->first();
+
+        $this->assertNotNull($draf);
+        $this->assertSame($this->kelasGuru->id, $draf->nilai('kelas_id'));
+        $this->assertSame($this->anak1->id, $draf->nilai('anak_id'));
+        $this->assertSame($this->aktivitas->id, $draf->nilai('aktivitas_id'));
+        $this->assertSame('Dedek menyusun balok menjadi menara.', $draf->nilai('catatan_pendukung'));
+    }
+
+    /**
+     * TC-09-04
+     * Menampilkan status penyimpanan "Menyimpan..." lalu "Draf tersimpan".
+     */
+    public function test_tc_09_04_menampilkan_status_penyimpanan(): void
+    {
+        // Teks status tersedia di formulir.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('Menyimpan...')
+            ->assertSee('Draf tersimpan');
+
+        // Server mengembalikan jam simpan untuk ditampilkan pada indikator.
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk()
+            ->assertJsonPath('status', 'tersimpan')
+            ->assertJsonPath('waktu', '09.00');
+
+        // Setelah dibuka ulang, indikator langsung menampilkan "Draf tersimpan".
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('data-status="tersimpan"', false)
+            ->assertSee('09.00');
+    }
+
+    /**
+     * TC-09-05
+     * Menyimpan draf dengan data belum lengkap.
+     */
+    public function test_tc_09_05_menyimpan_draf_dengan_data_belum_lengkap(): void
+    {
+        // Hanya kelas dan anak yang diisi; kolom wajib lain masih kosong.
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), [
+                'kelas_id' => $this->kelasGuru->id,
+                'anak_id' => $this->anak1->id,
+                'tanggal' => '2026-11-14',
+            ])
+            ->assertOk()
+            ->assertJson(['status' => 'tersimpan']);
+
+        $draf = ObservasiDraf::where('guru_id', $this->guru->id)->firstOrFail();
+
+        $this->assertSame($this->anak1->id, $draf->nilai('anak_id'));
+        $this->assertNull($draf->nilai('aktivitas_id'));
+        $this->assertNull($draf->nilai('strategi_id'));
+        $this->assertNull($draf->nilai('kategori_respons'));
+
+        // Data belum lengkap tidak masuk ke tabel observasi.
+        $this->assertDatabaseCount('observasi', 0);
+    }
+
+    /**
+     * TC-09-06
+     * Membuka kembali formulir: data draf ditampilkan kembali.
+     */
+    public function test_tc_09_06_membuka_kembali_formulir_menampilkan_draf(): void
+    {
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk();
+
+        // Guru meninggalkan halaman lalu membuka formulir lagi.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('Melanjutkan draf terakhir')
+            ->assertSee('hari ini pukul 09.00')
+            ->assertSee('Dedek menyusun balok menjadi menara.')
+            ->assertSee('const anakAwal = "'.$this->anak1->id.'"', false)
+            ->assertSee('data-jenis="draf"', false)
+            ->assertViewHas('draf', fn ($draf) => $draf instanceof ObservasiDraf
+                && $draf->nilai('anak_id') === $this->anak1->id
+                && $draf->nilai('aktivitas_id') === $this->aktivitas->id);
+    }
+
+    /**
+     * TC-09-07
+     * Melanjutkan pengisian draf yang telah dibuka kembali.
+     */
+    public function test_tc_09_07_melanjutkan_pengisian_draf(): void
+    {
+        // Draf awal belum lengkap.
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk();
+
+        // Guru melengkapi strategi dan respons anak.
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf([
+                'strategi_id' => $this->strategi->id,
+                'kategori_respons' => KategoriRespons::TerlibatAktif->value,
+            ]))
+            ->assertOk()
+            ->assertJson(['status' => 'tersimpan']);
+
+        $draf = ObservasiDraf::where('guru_id', $this->guru->id)->firstOrFail();
+
+        $this->assertSame($this->strategi->id, $draf->nilai('strategi_id'));
+        $this->assertSame(KategoriRespons::TerlibatAktif->value, $draf->nilai('kategori_respons'));
+        $this->assertSame($this->anak1->id, $draf->nilai('anak_id'));
+    }
+
+    /**
+     * TC-09-08
+     * Memperbarui draf yang sama tanpa membuat draf duplikat.
+     */
+    public function test_tc_09_08_memperbarui_draf_yang_sama(): void
+    {
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf([
+                'catatan_pendukung' => 'Perubahan pertama.',
+            ]))
+            ->assertOk();
+
+        $idDraf = ObservasiDraf::where('guru_id', $this->guru->id)->value('id');
+
+        // Beberapa perubahan berikutnya pada draf yang sama.
+        foreach (['Perubahan kedua.', 'Perubahan ketiga.'] as $catatan) {
+            Carbon::setTestNow(now()->addMinute());
+
+            $this->actingAs($this->guru)
+                ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf([
+                    'catatan_pendukung' => $catatan,
+                ]))
+                ->assertOk();
+        }
+
+        $this->assertDatabaseCount('observasi_draf', 1);
+
+        $draf = ObservasiDraf::firstOrFail();
+
+        $this->assertSame($idDraf, $draf->id);
+        $this->assertSame('Perubahan ketiga.', $draf->nilai('catatan_pendukung'));
+        $this->assertSame('09.02', $draf->diubah_pada->format('H.i'));
+    }
+
+    /**
+     * TC-09-09
+     * Memuat ulang halaman setelah draf tersimpan.
+     */
+    public function test_tc_09_09_memuat_ulang_halaman_draf_tetap_tersedia(): void
+    {
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk();
+
+        // Refresh halaman dua kali.
+        foreach (range(1, 2) as $_) {
+            $this->actingAs($this->guru)
+                ->get(route('guru.observasi.create'))
+                ->assertOk()
+                ->assertSee('Melanjutkan draf terakhir')
+                ->assertSee('Dedek menyusun balok menjadi menara.');
+        }
+
+        // Membuka halaman tidak membuat atau menghapus draf.
+        $this->assertDatabaseCount('observasi_draf', 1);
+    }
+
+    /**
+     * TC-09-10
+     * Menyimpan observasi secara final melalui tombol "Simpan Observasi".
+     */
+    public function test_tc_09_10_menyimpan_observasi_secara_final(): void
+    {
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertOk();
+
+        $this->actingAs($this->guru)
+            ->post(route('guru.observasi.store'), $this->dataObservasi())
+            ->assertRedirect(route('guru.observasi.index'))
+            ->assertSessionHas('notifikasi.judul', 'Observasi berhasil disimpan');
+
+        $this->assertDatabaseHas('observasi', [
+            'guru_id' => $this->guru->id,
+            'anak_id' => $this->anak1->id,
+            'strategi_id' => $this->strategi->id,
+        ]);
+
+        // Draf dihapus setelah observasi menjadi final.
+        $this->assertDatabaseMissing('observasi_draf', [
+            'guru_id' => $this->guru->id,
+        ]);
+
+        // Formulir berikutnya kembali kosong.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('Formulir baru')
+            ->assertDontSee('Melanjutkan draf terakhir');
+    }
+
+    /**
+     * TC-09-11
+     * Memastikan draf bukan data final.
+     */
+    public function test_tc_09_11_draf_bukan_data_final(): void
+    {
+        // Walaupun isian draf sudah lengkap, belum ditekan "Simpan Observasi".
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataObservasi())
+            ->assertOk();
+
+        $this->assertDatabaseCount('observasi_draf', 1);
+        $this->assertDatabaseCount('observasi', 0);
+
+        // Draf tidak tampil dan tidak terhitung pada Data Observasi.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.index'))
+            ->assertOk()
+            ->assertViewHas('total', 0)
+            ->assertViewHas('anakUnik', 0)
+            ->assertDontSee('Dedek Tirta');
+    }
+
+    /**
+     * TC-09-12
+     * Menangani kegagalan penyimpanan draf.
+     */
+    public function test_tc_09_12_menangani_kegagalan_penyimpanan_draf(): void
+    {
+        // Formulir memiliki teks status & notifikasi gagal.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertSee('Draf gagal disimpan');
+
+        // a. Isian tidak valid (catatan melebihi 2000 karakter).
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf([
+                'catatan_pendukung' => str_repeat('a', 2001),
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('catatan_pendukung');
+
+        $this->assertDatabaseCount('observasi_draf', 0);
+
+        // b. Database gagal menyimpan draf.
+        DB::connection()->beforeExecuting(
+            function (string $query): void {
+                if (
+                    preg_match(
+                        '/(insert\s+into|update)\s+[\`"\\[]?observasi_draf[\`"\\]]?/i',
+                        $query
+                    )
+                ) {
+                    throw new \RuntimeException(
+                        'Simulasi kegagalan penyimpanan draf.'
+                    );
+                }
+            }
+        );
+
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertStatus(500);
+
+        $this->assertDatabaseCount('observasi_draf', 0);
+    }
+
+    /**
+     * TC-09-13
+     * Membatasi akses draf: guru hanya dapat mengakses draf miliknya sendiri.
+     */
+    public function test_tc_09_13_membatasi_akses_draf(): void
+    {
+        // Guru lain sudah memiliki draf.
+        $this->actingAs($this->guruLain)
+            ->putJson(route('guru.observasi.draf.simpan'), [
+                'kelas_id' => $this->kelasGuruLain->id,
+                'anak_id' => $this->anakKelasLain->id,
+                'tanggal' => '2026-11-14',
+                'catatan_pendukung' => 'Catatan rahasia guru lain.',
+            ])
+            ->assertOk();
+
+        $drafGuruLain = ObservasiDraf::where('guru_id', $this->guruLain->id)->firstOrFail();
+
+        // a. Guru tidak melihat draf guru lain pada formulirnya.
+        $this->actingAs($this->guru)
+            ->get(route('guru.observasi.create'))
+            ->assertOk()
+            ->assertDontSee('Catatan rahasia guru lain.')
+            ->assertDontSee('Melanjutkan draf terakhir')
+            ->assertViewHas('draf', fn ($draf) => $draf === null);
+
+        // b. Mengirim guru_id milik guru lain tidak mengubah draf guru lain.
+        $this->actingAs($this->guru)
+            ->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf([
+                'guru_id' => $this->guruLain->id,
+            ]))
+            ->assertOk();
+
+        $this->assertSame(
+            'Catatan rahasia guru lain.',
+            $drafGuruLain->fresh()->nilai('catatan_pendukung')
+        );
+
+        $this->assertDatabaseHas('observasi_draf', ['guru_id' => $this->guru->id]);
+
+        // c. "Mulai formulir baru" hanya menghapus draf milik sendiri.
+        $this->actingAs($this->guru)
+            ->delete(route('guru.observasi.draf.hapus'))
+            ->assertRedirect(route('guru.observasi.create'));
+
+        $this->assertDatabaseMissing('observasi_draf', ['guru_id' => $this->guru->id]);
+        $this->assertDatabaseHas('observasi_draf', ['guru_id' => $this->guruLain->id]);
+
+        // d. Pengguna yang belum login ditolak.
+        $this->app['auth']->forgetGuards();
+
+        $this->putJson(route('guru.observasi.draf.simpan'), $this->dataDraf())
+            ->assertUnauthorized();
+    }
+
+    /* =====================================================================
+     * Helper
+     * ===================================================================== */
+
     /**
      * Menyiapkan data valid untuk pengujian penyimpanan observasi.
      */
@@ -455,6 +858,25 @@ class ObservasiTest extends TestCase
             'strategi_id' => $this->strategi->id,
             'kategori_respons' => KategoriRespons::TerlibatAktif->value,
             'catatan_pendukung' => 'Anak mengikuti kegiatan dengan baik.',
+        ];
+
+        return array_merge($data, $tambahan);
+    }
+
+    /**
+     * Menyiapkan data draf yang belum lengkap (strategi & respons belum diisi).
+     */
+    private function dataDraf(array $tambahan = []): array
+    {
+        $data = [
+            'kelas_id' => $this->kelasGuru->id,
+            'anak_id' => $this->anak1->id,
+            'tanggal' => '2026-11-14',
+            'aktivitas_id' => $this->aktivitas->id,
+            'aspek_id' => $this->aspek->id,
+            'strategi_id' => null,
+            'kategori_respons' => null,
+            'catatan_pendukung' => 'Dedek menyusun balok menjadi menara.',
         ];
 
         return array_merge($data, $tambahan);

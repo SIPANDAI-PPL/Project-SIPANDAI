@@ -120,6 +120,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/tambah', 'create')->name('create');
             Route::post('/', 'store')->name('store');
 
+             // Autosave draf formulir tambah observasi.
+            // Harus di atas rute {observasi} agar /draf tidak dianggap ID observasi.
+            Route::put('/draf', 'simpanDraf')
+                ->middleware('throttle:60,1')
+                ->name('draf.simpan');
+            Route::delete('/draf', 'hapusDraf')->name('draf.hapus');
+
             // PBI-8 Ubah dan Hapus Observasi beserta Riwayat Perubahan.
             // Rute /tambah didaftarkan lebih dulu agar tidak tertangkap {observasi}.
             Route::get('/{observasi}', 'show')->name('show');
