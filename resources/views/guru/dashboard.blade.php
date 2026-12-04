@@ -58,28 +58,30 @@
 <x-layouts.app title="Dashboard Guru">
     <div class="mx-auto w-full max-w-[1500px] font-jakarta text-[#17212B]">
         <div class="mb-[22px] flex flex-wrap items-end justify-between gap-4">
-            <div>
-                <h1 class="m-0 text-[30px] font-extrabold leading-tight">Halo, Bu {{ $namaDepan }}</h1>
-                <p class="m-0 mt-1 text-sm text-[#4E5B66]">Selamat datang, {{ auth()->user()->nama }}.</p>
-                @if ($tanpaKelas)
-                    <p class="m-0 mt-0.5 text-sm text-[#4E5B66]">Selamat datang di SIPAND.AI.</p>
-                @else
-                    <p class="m-0 mt-0.5 text-sm text-[#4E5B66]">Ringkasan kelas pekan ini, {{ $rentangLabel }}.</p>
-                @endif
+            <div class="min-w-0 max-w-2xl">
+                <h1 class="m-0 text-[28px] font-extrabold leading-tight tracking-tight">Halo, Bu {{ $namaDepan }}</h1>
+                <p class="m-0 mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] leading-relaxed text-[#4E5B66]">
+                    <span>Selamat datang, {{ auth()->user()->nama }}.</span>
+                    @if ($tanpaKelas)
+                        <span>Belum ada kelas yang diampu saat ini.</span>
+                    @else
+                        <span class="text-[#CBD5E1]" aria-hidden="true">·</span>
+                        <span>Ringkasan kelas pekan ini, {{ $rentangLabel }}.</span>
+                    @endif
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
                 @unless ($tanpaKelas)
-                    <form method="GET" action="{{ route('guru.dashboard') }}" class="relative inline-flex h-11 items-center gap-2 rounded-[10px] border border-[#CBD5E1] bg-white px-3.5">
+                    <form method="GET" action="{{ route('guru.dashboard') }}" class="inline-flex h-11 items-center gap-2 rounded-[10px] border border-[#CBD5E1] bg-white px-3.5">
                         <svg class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="#2E2580" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z" /><path d="M12 6v14" /></svg>
                         <label for="pilih-kelas" class="sr-only">Pilih kelas</label>
                         <select id="pilih-kelas" name="kelas" onchange="this.form.submit()"
-                            class="min-w-0 cursor-pointer appearance-none bg-transparent pr-6 text-sm font-bold text-[#17212B] outline-none focus-visible:ring-[3px] focus-visible:ring-[#7B6BE0]">
+                            class="min-w-0 cursor-pointer bg-transparent text-sm font-bold text-[#17212B] outline-none focus-visible:ring-[3px] focus-visible:ring-[#7B6BE0]">
                             @foreach ($daftarKelas as $opsiKelas)
                                 <option value="{{ $opsiKelas->id }}" @selected($opsiKelas->id === $kelas->id)>{{ $opsiKelas->kelompok }} - {{ $opsiKelas->nama_kelas }}</option>
                             @endforeach
                         </select>
-                        <svg class="pointer-events-none absolute right-3 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                     </form>
                 @endunless
                 <a href="{{ route('guru.observasi.create') }}"
@@ -119,10 +121,6 @@
                 </a>
             </section>
         @else
-            @if ($kosong)
-                <p class="mb-4 text-xs font-medium text-[#64748B]">Belum ada data di kelas ini. Angka di bawah bernilai 0 sampai ada observasi, saran strategi, atau tindak lanjut.</p>
-            @endif
-
             <section aria-label="Ringkasan kelas" class="mb-5 flex flex-wrap gap-4">
                 <article class="flex flex-1 basis-[200px] items-center gap-3.5 rounded-[14px] border border-[#E2E8F0] bg-white p-4">
                     <span class="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-[#E0F0ED]">
@@ -178,27 +176,23 @@
 
                     <form method="GET" action="{{ route('guru.dashboard') }}" class="mb-3.5 flex flex-wrap gap-2">
                         <input type="hidden" name="kelas" value="{{ $kelas->id }}">
-                        <div class="relative flex h-9 min-w-[190px] flex-1 items-center gap-2 rounded-[10px] border border-[#CBD5E1] bg-white px-3 focus-within:border-[#2E2580]">
+                        <button type="submit" class="sr-only">Cari observasi</button>
+                        <div class="flex h-9 min-w-[190px] flex-1 items-center gap-2 rounded-[10px] border border-[#CBD5E1] bg-white px-3 focus-within:border-[#2E2580]">
                             <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
                             <label for="cari-anak" class="sr-only">Cari nama anak</label>
                             <input id="cari-anak" type="search" name="q" value="{{ $filter['q'] }}" placeholder="Cari nama anak"
                                 class="w-full min-w-0 bg-transparent text-[13px] text-[#17212B] outline-none placeholder:text-[#64748B]">
-                            <button type="submit" aria-label="Cari observasi"
-                                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2E2580] text-white transition-colors hover:bg-[#241C68] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#7B6BE0] focus-visible:ring-offset-2">
-                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
-                            </button>
                         </div>
 
                         @foreach ($filterPilihan as $pilihan)
-                            <label class="relative inline-flex min-w-[92px]">
+                            <label class="inline-flex min-w-[92px]">
                                 <span class="sr-only">{{ $pilihan['label'] }}</span>
                                 <select name="{{ $pilihan['nama'] }}" onchange="this.form.submit()"
-                                    class="{{ $pilihan['aktif'] ? $kelasPilAktif : $kelasPil }} w-full appearance-none pr-6">
+                                    class="{{ $pilihan['aktif'] ? $kelasPilAktif : $kelasPil }} w-full">
                                     @foreach ($pilihan['opsi'] as $nilai => $labelOpsi)
                                         <option value="{{ $nilai }}" @selected((string) $nilai === (string) $filter[$pilihan['nama']])>{{ $labelOpsi }}</option>
                                     @endforeach
                                 </select>
-                                <svg class="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="{{ $pilihan['aktif'] ? '#fff' : '#17212B' }}" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                             </label>
                         @endforeach
 
@@ -221,7 +215,7 @@
                                         class="mt-4 inline-flex h-10 items-center rounded-[10px] bg-[#2E2580] px-4 text-sm font-bold text-white hover:bg-[#241C68] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#7B6BE0] focus-visible:ring-offset-2">Hapus filter</a>
                                 @else
                                     <h3 class="mt-3 text-sm font-extrabold text-[#17212B]">Belum ada observasi di kelas ini</h3>
-                                    <p class="mx-auto mt-1 max-w-sm text-sm text-[#64748B]">Catat observasi pertama agar ringkasan, saran strategi, dan tindak lanjut mulai muncul di dashboard.</p>
+                                    <p class="mx-auto mt-1 max-w-sm text-sm text-[#64748B]">Catat observasi pertama agar ringkasan, saran strategi, dan tindak lanjut mulai muncul di dashboard.@if ($kosong) Belum ada data observasi, saran strategi, atau tindak lanjut di kelas ini.@endif</p>
                                     <a href="{{ route('guru.observasi.create') }}"
                                         class="mt-4 inline-flex h-10 items-center rounded-[10px] bg-[#2E2580] px-4 text-sm font-bold text-white hover:bg-[#241C68] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#7B6BE0] focus-visible:ring-offset-2">Catat observasi</a>
                                 @endif
