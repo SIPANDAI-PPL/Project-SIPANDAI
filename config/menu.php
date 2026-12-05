@@ -38,5 +38,7 @@ return [
         ['label' => 'Alternatif Strategi', 'rute' => 'guru.alternatif-strategi.index', 'aktif' => 'guru.alternatif-strategi.*'],
         // PBI-17
         ['label' => 'Tindak Lanjut', 'rute' => 'guru.tindak-lanjut.create', 'aktif' => 'guru.tindak-lanjut.*'],
+        // PBI-20
+        ['label' => 'Laporan', 'rute' => 'guru.laporan.index', 'aktif' => 'guru.laporan.*'],
     ],
 ];
