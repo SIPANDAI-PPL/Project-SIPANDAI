@@ -10,6 +10,7 @@ use App\Http\Controllers\DataMaster\AspekPerkembanganController;
 use App\Http\Controllers\DataMaster\StrategiPembelajaranController;
 use App\Http\Controllers\Guru\AlternatifStrategiController;
 use App\Http\Controllers\Guru\DashboardController;
+use App\Http\Controllers\Guru\EvaluasiTindakLanjutController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
 use App\Http\Controllers\Guru\ObservasiController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
@@ -96,6 +97,24 @@ Route::middleware('auth')->group(function () {
             Route::get('/riwayat', 'riwayat')->name('riwayat');
             Route::get('/{tindakLanjut}/ubah', 'edit')->whereNumber('tindakLanjut')->name('edit');
             Route::put('/{tindakLanjut}', 'update')->whereNumber('tindakLanjut')->name('update');
+        });
+
+    // PBI-18 Evaluasi Tindak Lanjut. Nama rute dipisah dari guru.tindak-lanjut.* agar menu sidebar
+    // "Tindak Lanjut" (PBI-17) dan "Evaluasi Tindak Lanjut" tidak aktif bersamaan.
+    Route::middleware('peran:guru')
+        ->prefix('guru/tindak-lanjut/evaluasi')
+        ->name('guru.evaluasi-tindak-lanjut.')
+        ->controller(EvaluasiTindakLanjutController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{tindakLanjut}', 'show')->whereNumber('tindakLanjut')->name('show');
+            Route::post('/{tindakLanjut}/observasi', 'tautkan')->whereNumber('tindakLanjut')->name('tautkan');
+            Route::delete('/{tindakLanjut}/observasi/{observasi}', 'lepasTautan')
+                ->whereNumber(['tindakLanjut', 'observasi'])->name('lepas-tautan');
+            Route::get('/{tindakLanjut}/catat', 'create')->whereNumber('tindakLanjut')->name('create');
+            Route::post('/{tindakLanjut}', 'store')->whereNumber('tindakLanjut')->name('store');
+            Route::get('/catatan/{evaluasi}/ubah', 'edit')->whereNumber('evaluasi')->name('edit');
+            Route::put('/catatan/{evaluasi}', 'update')->whereNumber('evaluasi')->name('update');
         });
 
     // PBI-11 Riwayat Observasi Anak dengan Filter.
