@@ -9,19 +9,23 @@ use App\Models\Aktivitas;
 use App\Models\Anak;
 use App\Models\AspekPerkembangan;
 use App\Models\Observasi;
+use App\Models\ObservasiDraf;
 use App\Models\RiwayatPerubahan;
 use App\Models\StrategiPembelajaran;
 use App\Support\TahunAjaran;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ObservasiController extends Controller
 {
     // Fitur: PBI-7 Formulir Pencatatan Observasi per Anak.
     // Fitur: PBI-8 Ubah dan Hapus Observasi beserta Riwayat Perubahan.
+    // Fitur: Autosave draf formulir Tambah Observasi.
 
     private const PER_HALAMAN = 10;
 
@@ -29,6 +33,18 @@ class ObservasiController extends Controller
         'terbaru' => 'Terbaru',
         'terlama' => 'Terlama',
         'nama' => 'Nama anak (A-Z)',
+    ];
+
+    /** Isian formulir yang ikut disimpan ke draf. */
+    private const KOLOM_DRAF = [
+        'kelas_id',
+        'anak_id',
+        'tanggal',
+        'aktivitas_id',
+        'aspek_id',
+        'strategi_id',
+        'kategori_respons',
+        'catatan_pendukung',
     ];
 
     public function index(Request $request): View|RedirectResponse
@@ -47,6 +63,7 @@ class ObservasiController extends Controller
             ->pluck('nama_kelas', 'id');
 
         // Seluruh observasi milik guru pada tahun ajaran terpilih.
+        // Draf tidak ikut terhitung karena disimpan di tabel terpisah.
         $dasar = Observasi::query()
             ->where('guru_id', $guruId)
             ->whereBetween('tanggal', [
@@ -164,22 +181,39 @@ class ObservasiController extends Controller
         ]);
     }
 
-    public function create(): View
+    /**
+     * Formulir tambah observasi. Bila guru masih punya draf,
+     * isian draf dimuat kembali ke formulir.
+     */
+    public function create(Request $request): View
     {
-        return view(
-            'guru.observasi.form',
-            $this->dataFormulir()
-        );
+        return view('guru.observasi.form', array_merge(
+            $this->dataFormulir(),
+            [
+                'draf' => ObservasiDraf::query()
+                    ->where('guru_id', $request->user()->id)
+                    ->first(),
+            ]
+        ));
     }
 
     public function store(ObservasiRequest $request): RedirectResponse
     {
+        $guruId = $request->user()->id;
+
         try {
-            Observasi::create(
-                $request->dataObservasi() + [
-                    'guru_id' => $request->user()->id,
-                ]
-            );
+            // Observasi disimpan final, lalu draf dihapus di transaksi yang sama.
+            DB::transaction(function () use ($request, $guruId): void {
+                Observasi::create(
+                    $request->dataObservasi() + [
+                        'guru_id' => $guruId,
+                    ]
+                );
+
+                ObservasiDraf::query()
+                    ->where('guru_id', $guruId)
+                    ->delete();
+            });
 
             return redirect()
                 ->route('guru.observasi.index')
@@ -190,13 +224,100 @@ class ObservasiController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
+            // Draf tetap aman di database, jadi isian tidak hilang.
             return redirect()
                 ->route('guru.observasi.index')
                 ->with(
                     'gagal',
-                    'Data observasi gagal disimpan. Silakan coba kembali.'
+                    'Data observasi gagal disimpan. Draf kamu masih tersimpan, silakan coba kembali.'
                 );
         }
+    }
+
+    /**
+     * Autosave: menyimpan (meng-update) draf formulir tambah observasi.
+     * Dipanggil lewat fetch dari formulir, membalas JSON.
+     *
+     * Validasi di sini sengaja longgar (hanya tipe data) karena draf boleh
+     * belum lengkap. Validasi lengkap tetap dijalankan ObservasiRequest
+     * ketika guru menekan "Simpan Observasi".
+     */
+    public function simpanDraf(Request $request): JsonResponse
+    {
+        $valid = $request->validate([
+            'kelas_id' => ['nullable', 'integer'],
+            'anak_id' => ['nullable', 'integer'],
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+            'aktivitas_id' => ['nullable', 'integer'],
+            'aspek_id' => ['nullable', 'integer'],
+            'strategi_id' => ['nullable', 'integer'],
+            'kategori_respons' => ['nullable', Rule::enum(KategoriRespons::class)],
+            'catatan_pendukung' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        // Susun data draf dengan kunci yang selalu lengkap.
+        $data = [];
+
+        foreach (self::KOLOM_DRAF as $kolom) {
+            $nilai = $valid[$kolom] ?? null;
+
+            if ($nilai !== null && str_ends_with($kolom, '_id')) {
+                $nilai = (int) $nilai;
+            }
+
+            $data[$kolom] = $nilai;
+        }
+
+        $guruId = $request->user()->id;
+
+        // Tanggal selalu terisi otomatis, jadi tidak dihitung sebagai "isian".
+        // Bila semua isian lain kosong, draf dihapus saja.
+        $adaIsian = collect($data)
+            ->except('tanggal')
+            ->contains(fn ($nilai) => $nilai !== null && $nilai !== '');
+
+        if (! $adaIsian) {
+            ObservasiDraf::query()
+                ->where('guru_id', $guruId)
+                ->delete();
+
+            return response()->json([
+                'status' => 'kosong',
+            ]);
+        }
+
+        // Satu guru = satu draf, jadi draf yang sama yang di-update.
+        $draf = ObservasiDraf::query()->updateOrCreate(
+            ['guru_id' => $guruId],
+            ['data' => $data]
+        );
+
+        // Isian tidak berubah: tetap perbarui jam simpan terakhir.
+        if (! $draf->wasRecentlyCreated && ! $draf->wasChanged()) {
+            $draf->touch();
+        }
+
+        return response()->json([
+            'status' => 'tersimpan',
+            'waktu' => $draf->diubah_pada->format('H.i'),
+        ]);
+    }
+
+    /**
+     * Tombol "Mulai formulir baru": membuang draf lalu membuka formulir kosong.
+     */
+    public function hapusDraf(Request $request): RedirectResponse
+    {
+        ObservasiDraf::query()
+            ->where('guru_id', $request->user()->id)
+            ->delete();
+
+        return redirect()
+            ->route('guru.observasi.create')
+            ->with('notifikasi', [
+                'judul' => 'Draf dihapus',
+                'pesan' => 'Formulir baru siap diisi.',
+            ]);
     }
 
     /**
