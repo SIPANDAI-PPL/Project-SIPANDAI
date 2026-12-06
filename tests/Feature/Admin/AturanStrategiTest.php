@@ -283,6 +283,45 @@ class AturanStrategiTest extends TestCase
         $this->assertDatabaseCount('aturan_strategi', 4);
     }
 
+    public function test_tc_04_17_minimal_kejadian_lebih_dari_100_ditolak(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.aturan-strategi.store'), $this->isianAturan(['minimal_kejadian' => 101]))
+            ->assertSessionHasErrors(['minimal_kejadian' => 'Minimal kejadian paling banyak 100 kali.']);
+
+        $this->assertDatabaseCount('aturan_strategi', 4);
+    }
+
+    public function test_tc_04_17_minimal_kejadian_tepat_2_dan_100_diterima(): void
+    {
+        // Batas bawah 2 dan batas atas 100 masih termasuk nilai yang sah.
+        $this->actingAs($this->admin)
+            ->post(route('admin.aturan-strategi.store'), $this->isianAturan(['minimal_kejadian' => 2]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.aturan-strategi.index'));
+
+        // Aspek dibedakan supaya aturan kedua tidak dianggap duplikat aturan pertama.
+        $this->actingAs($this->admin)
+            ->post(route('admin.aturan-strategi.store'), $this->isianAturan([
+                'minimal_kejadian' => 100,
+                'aspek_id' => $this->aspek['Kognitif']->id,
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('admin.aturan-strategi.index'));
+
+        $this->assertDatabaseHas('aturan_strategi', [
+            'strategi_asal_id' => $this->st['ST3']->id,
+            'aspek_id' => $this->aspek['Fisik-motorik']->id,
+            'minimal_kejadian' => 2,
+        ]);
+        $this->assertDatabaseHas('aturan_strategi', [
+            'strategi_asal_id' => $this->st['ST3']->id,
+            'aspek_id' => $this->aspek['Kognitif']->id,
+            'minimal_kejadian' => 100,
+        ]);
+        $this->assertDatabaseCount('aturan_strategi', 6);
+    }
+
     public function test_tc_04_18_aturan_duplikat_ditolak(): void
     {
         // Sama dengan AT1: ST1 + kurang_tertarik + semua aspek, walau alternatifnya berbeda.
