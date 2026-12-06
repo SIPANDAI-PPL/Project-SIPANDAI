@@ -112,6 +112,17 @@ Route::middleware('auth')->group(function () {
             Route::get('/guru/anak/{anak}/pola-respons', 'show')->name('anak');
         });
 
+    // PBI-20 Laporan Ringkasan per Anak dan per Kelas.
+    Route::middleware('peran:guru')
+        ->prefix('guru/laporan')
+        ->name('guru.laporan.')
+        ->controller(\App\Http\Controllers\Guru\LaporanRingkasanController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{laporan}', 'show')->whereNumber('laporan')->name('show');
+        });
+
     // PBI-7 Formulir pencatatan observasi (guru saja).
     Route::middleware('peran:guru')
         ->prefix('guru/observasi')
