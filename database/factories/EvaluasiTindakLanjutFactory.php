@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\EvaluasiTindakLanjut;
 use App\Models\TindakLanjut;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -24,6 +25,7 @@ class EvaluasiTindakLanjutFactory extends Factory
             // Nilai kesimpulan: dilanjutkan, diubah, dihentikan.
             'kesimpulan' => fake()->randomElement(['dilanjutkan', 'diubah', 'dihentikan']),
             'catatan' => fake('id_ID')->sentence(),
+            'dicatat_oleh' => User::factory(),
         ];
     }
 }
