@@ -1168,8 +1168,8 @@
                     </div>
                 </div>
 
-                <label for="catatan_pendukung" class="obs-sr-only">
-                    Deskripsi pengamatan (opsional)
+                <label for="catatan_pendukung" class="obs-label">
+                    Deskripsi Pengamatan (Opsional)
                 </label>
 
                 <textarea id="catatan_pendukung" name="catatan_pendukung"
