@@ -9,6 +9,7 @@ use App\Http\Controllers\DataMaster\AktivitasController;
 use App\Http\Controllers\DataMaster\AspekPerkembanganController;
 use App\Http\Controllers\DataMaster\StrategiPembelajaranController;
 use App\Http\Controllers\Guru\AlternatifStrategiController;
+use App\Http\Controllers\Guru\DashboardController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
 use App\Http\Controllers\Guru\ObservasiController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
@@ -56,7 +57,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/{guru}/reset-kata-sandi', 'resetKataSandi')->name('reset-kata-sandi');
         });
 
-    Route::view('/guru/dashboard', 'guru.dashboard')
+    // PBI-14 Dashboard Guru: ringkasan data dari seluruh fitur guru.
+    Route::get('/guru/dashboard', [DashboardController::class, 'index'])
         ->middleware('peran:guru')
         ->name('guru.dashboard');
 
@@ -110,6 +112,17 @@ Route::middleware('auth')->group(function () {
             Route::get('/guru/anak/{anak}/pola-respons', 'show')->name('anak');
         });
 
+    // PBI-20 Laporan Ringkasan per Anak dan per Kelas.
+    Route::middleware('peran:guru')
+        ->prefix('guru/laporan')
+        ->name('guru.laporan.')
+        ->controller(\App\Http\Controllers\Guru\LaporanRingkasanController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{laporan}', 'show')->whereNumber('laporan')->name('show');
+        });
+
     // PBI-7 Formulir pencatatan observasi (guru saja).
     Route::middleware('peran:guru')
         ->prefix('guru/observasi')
@@ -119,13 +132,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/tambah', 'create')->name('create');
             Route::post('/', 'store')->name('store');
-
-             // Autosave draf formulir tambah observasi.
-            // Harus di atas rute {observasi} agar /draf tidak dianggap ID observasi.
-            Route::put('/draf', 'simpanDraf')
-                ->middleware('throttle:60,1')
-                ->name('draf.simpan');
-            Route::delete('/draf', 'hapusDraf')->name('draf.hapus');
 
             // PBI-8 Ubah dan Hapus Observasi beserta Riwayat Perubahan.
             // Rute /tambah didaftarkan lebih dulu agar tidak tertangkap {observasi}.
