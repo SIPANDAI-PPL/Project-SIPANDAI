@@ -65,6 +65,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // PBI-10: catatan hasil pencadangan dan pemulihan basis data.
+        'pencadangan' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/pencadangan.log'),
+            'level' => 'info',
+            'days' => 90,
+            'replace_placeholders' => true,
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),

@@ -99,6 +99,22 @@ Atur Git sekali saja. Pakai email yang sama dengan akun Jira, supaya commit tert
 | Mode development frontend | `sail npm run dev` |
 | Tambah package PHP | `sail composer require nama/package` |
 
+## Pencadangan basis data (PBI-10)
+
+- Basis data dicadangkan otomatis setiap hari pukul `PENCADANGAN_JADWAL` (bawaan `01:00`) menjadi file `.sql` di `storage/app/private/backup/`. Folder ini tidak bisa dibuka dari browser.
+- Jadwal hanya berjalan jika scheduler aktif. Saat development jalankan `sail php artisan schedule:work` di terminal terpisah. Di server, pasang cron setiap menit: `php artisan schedule:run`.
+- Hanya `PENCADANGAN_SIMPAN_TERAKHIR` file terbaru (bawaan 7) yang disimpan; file lebih lama dihapus otomatis.
+- Hasil setiap pencadangan (berhasil atau gagal) dicatat di `storage/logs/pencadangan-YYYY-MM-DD.log`.
+- Pengaturan lain ada di `config/pencadangan.php`.
+
+| Kebutuhan | Perintah |
+| --- | --- |
+| Cadangkan sekarang | `sail php artisan sipandai:cadangkan-basis-data` |
+| Pulihkan dari file cadangan | `sail php artisan sipandai:pulihkan-basis-data sipandai-backup-20261209-010000.sql` |
+| Lihat jadwal | `sail php artisan schedule:list` |
+
+Pemulihan menimpa semua tabel yang ada di file cadangan, jadi perintah ini meminta konfirmasi lebih dulu.
+
 ## Alur kerja tim
 
 1. Ambil PBI dari board Jira, lalu pindahkan ke **In Progress**.
