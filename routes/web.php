@@ -12,6 +12,7 @@ use App\Http\Controllers\Guru\AlternatifStrategiController;
 use App\Http\Controllers\Guru\DashboardController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
 use App\Http\Controllers\Guru\ObservasiController;
+use App\Http\Controllers\Guru\PerbandinganResponsController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
 use App\Http\Controllers\Guru\RiwayatObservasiController;
 use App\Http\Controllers\Guru\TindakLanjutController;
@@ -110,6 +111,15 @@ Route::middleware('auth')->group(function () {
         ->group(function () {
             Route::get('/guru/pola-respons', 'index')->name('index');
             Route::get('/guru/anak/{anak}/pola-respons', 'show')->name('anak');
+        });
+
+    // PBI-19 Perbandingan Respons Sebelum dan Sesudah Strategi (guru saja, NFR-04 dicek di controller).
+    Route::middleware('peran:guru')
+        ->name('guru.perbandingan-respons.')
+        ->controller(PerbandinganResponsController::class)
+        ->group(function () {
+            Route::get('/guru/perbandingan-respons', 'index')->name('index');
+            Route::get('/guru/anak/{anak}/perbandingan-respons', 'show')->whereNumber('anak')->name('anak');
         });
 
     // PBI-20 Laporan Ringkasan per Anak dan per Kelas.
