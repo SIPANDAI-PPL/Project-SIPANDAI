@@ -34,6 +34,11 @@
                     <span class="cursor-not-allowed rounded bg-gray-200 px-4 py-2 text-center font-medium text-gray-500" title="Anak nonaktif tidak bisa dicatat observasinya">Catat observasi</span>
                 @endif
                 <a href="{{ route('guru.riwayat-observasi', $anak['id']) }}" class="rounded border border-indigo-900 px-4 py-2 text-center font-medium text-indigo-900 hover:bg-gray-50">Riwayat Observasi</a>
+                {{-- PBI-19 pintasan ke perbandingan respons sebelum dan sesudah strategi. --}}
+                @if (Route::has('guru.perbandingan-respons.anak'))
+                    <a href="{{ route('guru.perbandingan-respons.anak', $anak['id']) }}" dusk="tombol-perbandingan"
+                        class="col-span-2 rounded border border-indigo-900 px-4 py-2 text-center font-medium text-indigo-900 hover:bg-gray-50">Perbandingan Respons</a>
+                @endif
             </div>
         </section>
     </div>
