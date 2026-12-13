@@ -53,6 +53,8 @@ class SkemaDatabaseTest extends TestCase
             ]],
             'evaluasi_tindak_lanjut' => ['evaluasi_tindak_lanjut', [
                 'id', 'tindak_lanjut_id', 'tanggal', 'kesimpulan', 'catatan',
+                // PBI-18: pencatat dan waktu catat/ubah evaluasi.
+                'dicatat_oleh', 'dibuat_pada', 'diubah_pada',
             ]],
             'rpp' => ['rpp', [
                 'id', 'guru_id', 'kelas_id', 'judul', 'jenis', 'tanggal_mulai', 'tanggal_selesai',
