@@ -205,7 +205,7 @@
                     $judul = $item->jenis === 'anak'
                         ? 'Per anak · '.($item->anak?->nama_panggilan ?: $item->anak?->nama ?? 'Anak')
                         : 'Per kelas · '.$cetakKelas($item->kelas);
-                    $periode = \App\Http\Controllers\Guru\LaporanRingkasanController::labelPeriode($item);
+                    $periode = \App\Services\LaporanRingkasanService::labelPeriode($item);
                     $dibuat = $item->dibuat_pada ? $item->dibuat_pada->copy()->locale('id')->translatedFormat('j M, H.i') : '-';
                 @endphp
                 <a href="{{ route('guru.laporan.show', $item) }}" class="block rounded-[10px] px-[10px] py-2 no-underline {{ $aktif ? 'bg-[#EEF0FF]' : 'hover:bg-slate-50' }}">

@@ -444,11 +444,14 @@ class LaporanRingkasanTest extends DuskTestCase
     }
 
     /**
-     * Pilih jenis laporan lewat label kartu radio.
+     * Pilih jenis laporan lewat radio. Klik dijalankan lewat script agar tidak
+     * terhalang elemen lain saat halaman baru selesai dirender.
      */
     private function pilihJenis(Browser $browser, string $jenis): Browser
     {
-        $browser->click('label:has(input[name="jenis"][value="'.$jenis.'"])');
+        $browser->script(
+            "document.querySelector('input[name=\"jenis\"][value=\"{$jenis}\"]').click();"
+        );
 
         return $jenis === 'kelas'
             ? $browser->waitUntilMissing('#field-anak:not(.hidden)')
