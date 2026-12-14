@@ -14,6 +14,7 @@ use App\Http\Controllers\Guru\EvaluasiTindakLanjutController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
 use App\Http\Controllers\Guru\ObservasiController;
 use App\Http\Controllers\Guru\PerbandinganResponsController;
+use App\Http\Controllers\Guru\ProfilPerkembanganController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
 use App\Http\Controllers\Guru\RiwayatObservasiController;
 use App\Http\Controllers\Guru\TindakLanjutController;
@@ -117,6 +118,13 @@ Route::middleware('auth')->group(function () {
             Route::get('/catatan/{evaluasi}/ubah', 'edit')->whereNumber('evaluasi')->name('edit');
             Route::put('/catatan/{evaluasi}', 'update')->whereNumber('evaluasi')->name('update');
         });
+
+    // PBI-13 Profil Perkembangan Anak (guru saja, NFR-04 dicek lewat AnakPolicy).
+    // Nama rute guru.anak.* agar menu sidebar "Data Anak" ikut aktif.
+    Route::get('/anak/{anak}', [ProfilPerkembanganController::class, 'show'])
+        ->middleware('peran:guru')
+        ->whereNumber('anak')
+        ->name('guru.anak.profil');
 
     // PBI-11 Riwayat Observasi Anak dengan Filter.
     Route::get('/guru/anak/{anak}/riwayat-observasi', [RiwayatObservasiController::class, 'index'])
