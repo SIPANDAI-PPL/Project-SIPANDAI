@@ -24,10 +24,22 @@
       <div class="text-[13px] text-[#4E5B66]">Guru pengampu: {{ $laporan->guru->nama }} · {{ $periode }}</div>
     </div>
 
-    <span aria-disabled="true" title="Ekspor akan tersedia pada PBI-21" class="inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-[10px] border border-[#2E2580] bg-white px-4 text-[13px] font-bold text-[#2E2580]">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>
-      Ekspor laporan
-    </span>
+    {{-- PBI-21: unduh PDF/Excel. Nonaktif jika periode tidak memuat observasi. --}}
+    <div class="flex gap-2">
+      @foreach (['pdf' => 'Unduh PDF', 'xlsx' => 'Unduh Excel'] as $format => $teks)
+        @if ($hasil['kosong'])
+          <span aria-disabled="true" title="Tidak ada data pada periode ini" dusk="{{ $format === 'pdf' ? 'unduh-pdf' : 'unduh-excel' }}" class="inline-flex h-10 cursor-not-allowed items-center gap-2 rounded-[10px] border border-[#2E2580] bg-white px-4 text-[13px] font-bold text-[#2E2580] opacity-50">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>
+            {{ $teks }}
+          </span>
+        @else
+          <a href="{{ route('guru.laporan.unduh', [$laporan, $format]) }}" dusk="{{ $format === 'pdf' ? 'unduh-pdf' : 'unduh-excel' }}" class="inline-flex h-10 items-center gap-2 rounded-[10px] border border-[#2E2580] bg-white px-4 text-[13px] font-bold text-[#2E2580] no-underline hover:bg-[#EEF0FF]">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>
+            {{ $teks }}
+          </a>
+        @endif
+      @endforeach
+    </div>
   </div>
 
   @unless ($hasil['kosong'])
