@@ -1,5 +1,5 @@
 @php
-    $periode = \App\Http\Controllers\Guru\LaporanRingkasanController::labelPeriode($laporan);
+    $periode = \App\Services\LaporanRingkasanService::labelPeriode($laporan);
     $namaKelas = trim(implode(' – ', array_filter([$hasil['kelas']->kelompok, $hasil['kelas']->nama_kelas])));
 
     $warna = [
