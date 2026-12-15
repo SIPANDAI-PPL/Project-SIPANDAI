@@ -11,22 +11,22 @@ use App\Services\LaporanRingkasanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class LaporanRingkasanController extends Controller
 {
     // Fitur: PBI-20 Laporan Ringkasan per Anak dan per Kelas
 
+    private const PESAN_AKSES_DITOLAK = 'Akses ditolak.';
+
+    private const BATAS_RIWAYAT = 10;
+
     public function index(Request $request): View
     {
         $guru = $request->user();
 
-        $daftarKelas = Kelas::query()
-            ->where('guru_id', $guru->id)
-            ->with(['anak' => fn ($q) => $q->where('aktif', true)->orderBy('nama')])
-            ->orderBy('kelompok')
-            ->orderBy('nama_kelas')
-            ->get();
+        $daftarKelas = $this->daftarKelasGuru($guru->id);
 
         $jenis = $request->query('jenis', old('jenis', 'anak'));
         if (! in_array($jenis, ['anak', 'kelas'], true)) {
@@ -40,14 +40,6 @@ class LaporanRingkasanController extends Controller
             ? $kelasAktif->anak
             : collect();
 
-        $riwayat = Laporan::query()
-            ->where('guru_id', $guru->id)
-            ->with(['anak:id,nama,nama_panggilan', 'kelas:id,nama_kelas,kelompok'])
-            ->latest('dibuat_pada')
-            ->latest('id')
-            ->limit(10)
-            ->get();
-
         return view('guru.laporan.index', [
             'daftarKelas' => $daftarKelas,
             'daftarAnak' => $daftarAnak,
@@ -56,7 +48,7 @@ class LaporanRingkasanController extends Controller
             'anakDipilih' => $request->query('anak_id', old('anak_id')),
             'periodeMulai' => $request->query('periode_mulai', old('periode_mulai')),
             'periodeSelesai' => $request->query('periode_selesai', old('periode_selesai')),
-            'riwayat' => $riwayat,
+            'riwayat' => $this->riwayatLaporan($guru->id),
             'laporan' => null,
         ]);
     }
@@ -68,14 +60,14 @@ class LaporanRingkasanController extends Controller
 
         $kelas = Kelas::query()->where('id', $data['kelas_id'])->where('guru_id', $guru->id)->first();
         if (! $kelas) {
-            abort(403, 'Akses ditolak.');
+            abort(403, self::PESAN_AKSES_DITOLAK);
         }
 
         $anak = null;
         if ($data['jenis'] === 'anak') {
             $anak = Anak::query()->where('id', $data['anak_id'] ?? 0)->where('kelas_id', $kelas->id)->first();
             if (! $anak) {
-                abort(403, 'Akses ditolak.');
+                abort(403, self::PESAN_AKSES_DITOLAK);
             }
         }
 
@@ -95,45 +87,15 @@ class LaporanRingkasanController extends Controller
     {
         $guru = $request->user();
 
-        if ($laporan->guru_id !== $guru->id) {
-            abort(403, 'Akses ditolak.');
-        }
+        $this->pastikanLaporanMilikGuru($laporan, $guru->id);
 
-        $laporan->load(['anak.kelas', 'kelas', 'guru']);
-
-        // NFR-04: pastikan kelas/anak masih milik guru.
-        if ($laporan->jenis === 'kelas') {
-            $kelas = $laporan->kelas;
-            if (! $kelas || $kelas->guru_id !== $guru->id) {
-                abort(403, 'Akses ditolak.');
-            }
-        } else {
-            $anak = $laporan->anak;
-            if (! $anak || ! $anak->kelas || $anak->kelas->guru_id !== $guru->id) {
-                abort(403, 'Akses ditolak.');
-            }
-        }
-
-        $daftarKelas = Kelas::query()
-            ->where('guru_id', $guru->id)
-            ->with(['anak' => fn ($q) => $q->where('aktif', true)->orderBy('nama')])
-            ->orderBy('kelompok')
-            ->orderBy('nama_kelas')
-            ->get();
+        $daftarKelas = $this->daftarKelasGuru($guru->id);
 
         $kelasAktif = $laporan->jenis === 'kelas'
             ? $daftarKelas->firstWhere('id', $laporan->kelas_id)
             : $daftarKelas->firstWhere('id', $laporan->anak?->kelas_id);
 
         $daftarAnak = $kelasAktif ? $kelasAktif->anak : collect();
-
-        $riwayat = Laporan::query()
-            ->where('guru_id', $guru->id)
-            ->with(['anak:id,nama,nama_panggilan', 'kelas:id,nama_kelas,kelompok'])
-            ->latest('dibuat_pada')
-            ->latest('id')
-            ->limit(10)
-            ->get();
 
         $hasil = $service->ringkasan($laporan);
 
@@ -145,9 +107,50 @@ class LaporanRingkasanController extends Controller
             'anakDipilih' => $laporan->anak_id,
             'periodeMulai' => $laporan->periode_mulai->toDateString(),
             'periodeSelesai' => $laporan->periode_selesai->toDateString(),
-            'riwayat' => $riwayat,
+            'riwayat' => $this->riwayatLaporan($guru->id),
             'laporan' => $laporan,
             'hasil' => $hasil,
         ]);
+    }
+
+    /**
+     * NFR-04: laporan, beserta kelas/anaknya, harus masih milik guru yang login.
+     */
+    private function pastikanLaporanMilikGuru(Laporan $laporan, int $guruId): void
+    {
+        if ($laporan->guru_id !== $guruId) {
+            abort(403, self::PESAN_AKSES_DITOLAK);
+        }
+
+        $laporan->load(['anak.kelas', 'kelas', 'guru']);
+
+        $pemilikKelas = $laporan->jenis === 'kelas'
+            ? $laporan->kelas?->guru_id
+            : $laporan->anak?->kelas?->guru_id;
+
+        if ($pemilikKelas !== $guruId) {
+            abort(403, self::PESAN_AKSES_DITOLAK);
+        }
+    }
+
+    private function daftarKelasGuru(int $guruId): Collection
+    {
+        return Kelas::query()
+            ->where('guru_id', $guruId)
+            ->with(['anak' => fn ($q) => $q->where('aktif', true)->orderBy('nama')])
+            ->orderBy('kelompok')
+            ->orderBy('nama_kelas')
+            ->get();
+    }
+
+    private function riwayatLaporan(int $guruId): Collection
+    {
+        return Laporan::query()
+            ->where('guru_id', $guruId)
+            ->with(['anak:id,nama,nama_panggilan', 'kelas:id,nama_kelas,kelompok'])
+            ->latest('dibuat_pada')
+            ->latest('id')
+            ->limit(self::BATAS_RIWAYAT)
+            ->get();
     }
 }
