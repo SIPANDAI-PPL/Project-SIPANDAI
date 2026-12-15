@@ -12,6 +12,7 @@ use App\Http\Controllers\Guru\AlternatifStrategiController;
 use App\Http\Controllers\Guru\DashboardController;
 use App\Http\Controllers\Guru\EvaluasiTindakLanjutController;
 use App\Http\Controllers\Guru\KelolaDataAnakController;
+use App\Http\Controllers\Guru\KelolaRppController;
 use App\Http\Controllers\Guru\ObservasiController;
 use App\Http\Controllers\Guru\PerbandinganResponsController;
 use App\Http\Controllers\Guru\RingkasanPolaResponsController;
@@ -73,6 +74,22 @@ Route::middleware('auth')->group(function () {
         Route::patch('/{anak}/nonaktifkan', [KelolaDataAnakController::class, 'nonaktifkan'])->whereNumber('anak')->name('nonaktifkan');
         Route::patch('/{anak}/aktifkan', [KelolaDataAnakController::class, 'aktifkan'])->whereNumber('anak')->name('aktifkan');
     });
+
+    // PBI-6 Kelola Rancangan Pelaksanaan Pembelajaran (RPP), guru saja (NFR-04 dicek lewat RppPolicy).
+    Route::middleware('peran:guru')
+        ->prefix('guru/rpp')
+        ->name('guru.rpp.')
+        ->controller(KelolaRppController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/unggah', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{rpp}/ubah', 'edit')->whereNumber('rpp')->name('edit');
+            Route::put('/{rpp}', 'update')->whereNumber('rpp')->name('update');
+            Route::delete('/{rpp}', 'destroy')->whereNumber('rpp')->name('destroy');
+            Route::get('/{rpp}/berkas', 'berkas')->whereNumber('rpp')->name('berkas');
+            Route::get('/{rpp}/unduh', 'unduh')->whereNumber('rpp')->name('unduh');
+        });
 
     // PBI-15 Penyusunan Alternatif Strategi Berdasarkan Aturan.
     Route::middleware('peran:guru')
