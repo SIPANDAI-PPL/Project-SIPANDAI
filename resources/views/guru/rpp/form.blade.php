@@ -78,7 +78,7 @@
                 <option value="">Pilih kelas</option>
                 @foreach ($daftarKelas as $kelas)
                     <option value="{{ $kelas->id }}" @selected((string) $nilaiKelas === (string) $kelas->id)>
-                        {{ $kelas->kelompok }} {{ $kelas->nama_kelas }} · {{ $kelas->tahun_ajaran }}
+                        {{ $kelas->nama_kelas }} · {{ $kelas->tahun_ajaran }}
                     </option>
                 @endforeach
             </select>

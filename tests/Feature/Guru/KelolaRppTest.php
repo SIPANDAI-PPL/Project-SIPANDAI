@@ -39,8 +39,8 @@ class KelolaRppTest extends TestCase
 
         $this->kelasB1 = Kelas::factory()->create([
             'guru_id' => $this->guruA->id,
-            'nama_kelas' => 'B1',
-            'kelompok' => 'Kelompok',
+            'nama_kelas' => 'Kelompok B1',
+            'kelompok' => 'TK B',
             'tahun_ajaran' => '2026/2027',
         ]);
         $this->kelasGuruB = Kelas::factory()->create(['guru_id' => $this->guruB->id]);
