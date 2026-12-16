@@ -18,6 +18,8 @@ use Illuminate\Support\Collection;
  */
 class LaporanRingkasanService
 {
+    private const FORMAT_TANGGAL = 'j M Y';
+
     /**
      * Data ringkasan sesuai jenis laporan.
      *
@@ -61,6 +63,7 @@ class LaporanRingkasanService
         $strategi = $observasi->groupBy(fn ($o) => $o->strategi?->nama ?? 'Tanpa strategi')
             ->map(function ($items, $nama) {
                 $top = $this->kategoriTeratas($this->hitungSebaran($items));
+
                 return [
                     'nama' => $nama,
                     'jumlah' => $items->count(),
@@ -79,10 +82,11 @@ class LaporanRingkasanService
             ->map(function ($tl) use ($mulai, $selesai) {
                 $evaluasi = $tl->evaluasi->first(fn ($e) => $e->tanggal && $e->tanggal->toDateString() >= $mulai && $e->tanggal->toDateString() <= $selesai)
                     ?? $tl->evaluasi->first();
+
                 return [
                     'rencana' => $tl->rencana ?: ($tl->alternatif?->strategi?->nama ?? '-'),
                     'status' => $tl->status,
-                    'tanggal_mulai' => $tl->tanggal_mulai?->copy()->locale('id')->translatedFormat('j M Y'),
+                    'tanggal_mulai' => $tl->tanggal_mulai?->copy()->locale('id')->translatedFormat(self::FORMAT_TANGGAL),
                     'kesimpulan' => $evaluasi?->kesimpulan,
                     'catatan_evaluasi' => $evaluasi?->catatan,
                 ];
@@ -198,6 +202,7 @@ class LaporanRingkasanService
                 'persen' => $total > 0 ? (int) round(($jumlah / $total) * 100) : 0,
             ];
         }
+
         return $hasil;
     }
 
@@ -222,6 +227,7 @@ class LaporanRingkasanService
                 $teratas = ['kode' => $kode, 'label' => $item['label'], 'jumlah' => $item['jumlah']];
             }
         }
+
         return $teratas;
     }
 
@@ -273,8 +279,9 @@ class LaporanRingkasanService
         $mulai = $laporan->periode_mulai;
         $selesai = $laporan->periode_selesai;
         if ($mulai->format('m Y') === $selesai->format('m Y')) {
-            return $mulai->format('j').'–'.$selesai->translatedFormat('j M Y');
+            return $mulai->format('j').'–'.$selesai->translatedFormat(self::FORMAT_TANGGAL);
         }
-        return $mulai->translatedFormat('j M Y').' – '.$selesai->translatedFormat('j M Y');
+
+        return $mulai->translatedFormat(self::FORMAT_TANGGAL).' – '.$selesai->translatedFormat(self::FORMAT_TANGGAL);
     }
 }
