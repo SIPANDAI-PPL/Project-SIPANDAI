@@ -29,6 +29,8 @@ return [
         // PBI-5
         ['label' => 'Data Anak', 'rute' => 'guru.anak.index', 'aktif' => 'guru.anak.*'],
         ['label' => 'Aktivitas & Strategi', 'rute' => 'data-master.aktivitas.index', 'aktif' => 'data-master.*'],
+        // PBI-6
+        ['label' => 'RPP', 'rute' => 'guru.rpp.index', 'aktif' => 'guru.rpp.*'],
         // PBI-7
         ['label' => 'Observasi', 'rute' => 'guru.observasi.index', 'aktif' => 'guru.observasi.*'],
         // PBI-11 Riwayat Observasi tidak masuk sidebar: halaman ini per anak
