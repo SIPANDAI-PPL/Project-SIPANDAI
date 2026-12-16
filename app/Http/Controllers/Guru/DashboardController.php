@@ -12,8 +12,10 @@ use App\Models\AspekPerkembangan;
 use App\Models\Observasi;
 use App\Models\StrategiPembelajaran;
 use App\Models\TindakLanjut;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -24,31 +26,16 @@ class DashboardController extends Controller
 
     private const BATAS_TERBARU = 5;
 
+    private const FORMAT_TANGGAL = 'j M Y';
+
+    private const FORMAT_TANGGAL_PENDEK = 'j M';
+
     public function index(DashboardFilterRequest $request): View|Response
     {
-        $guru = $request->user();
-        $daftarKelas = $guru->kelasDiampu()->orderBy('id')->get();
+        $daftarKelas = $request->user()->kelasDiampu()->orderBy('id')->get();
 
         if ($daftarKelas->isEmpty()) {
-            return view('guru.dashboard', [
-                'tanpaKelas' => true,
-                'daftarKelas' => $daftarKelas,
-                'kelas' => null,
-                'filter' => $this->filterBawaan(),
-                'filterAktif' => false,
-                'jumlahAnak' => 0,
-                'observasiPekanIni' => 0,
-                'sudahDiobservasi' => 0,
-                'tindakLanjutBerjalan' => 0,
-                'observasis' => collect(),
-                'totalTersaring' => 0,
-                'belumObservasi' => collect(),
-                'saranStrategi' => collect(),
-                'tindakLanjut' => collect(),
-                'kosong' => true,
-                'rentangLabel' => $this->labelPekanIni(),
-                'opsiFilter' => $this->opsiFilter(),
-            ]);
+            return view('guru.dashboard', $this->dataTanpaKelas($daftarKelas));
         }
 
         $kelas = $daftarKelas->firstWhere('id', (int) $request->query('kelas')) ?? $daftarKelas->first();
@@ -58,9 +45,64 @@ class DashboardController extends Controller
             return response()->view('guru.dashboard-akses-ditolak', [], 403);
         }
 
-        $data = $request->validated();
-        $filter = array_merge($this->filterBawaan(), [
-            'kelas' => (int) $kelas->id,
+        $filter = $this->susunFilter($request->validated(), (int) $kelas->id);
+        $queryObservasi = $this->queryObservasiTersaring($kelas->id, $filter);
+        $statistik = $this->hitungStatistik($kelas->id);
+        $saranStrategi = $this->ambilSaranStrategi($kelas->id);
+        $tindakLanjut = $this->ambilTindakLanjut($kelas->id);
+
+        return view('guru.dashboard', [
+            'tanpaKelas' => false,
+            'daftarKelas' => $daftarKelas,
+            'kelas' => $kelas,
+            'filter' => $filter,
+            'filterAktif' => $this->filterAktif($filter),
+            ...$statistik,
+            'observasis' => $this->ambilObservasiTerbaru($queryObservasi),
+            'totalTersaring' => (clone $queryObservasi)->count(),
+            'belumObservasi' => $this->ambilBelumObservasi($kelas->id),
+            'saranStrategi' => $saranStrategi,
+            'tindakLanjut' => $tindakLanjut,
+            'kosong' => $statistik['observasiPekanIni'] === 0 && $saranStrategi->isEmpty() && $tindakLanjut->isEmpty(),
+            'rentangLabel' => $this->labelPekanIni(),
+            'opsiFilter' => $this->opsiFilter(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function dataTanpaKelas(Collection $daftarKelas): array
+    {
+        return [
+            'tanpaKelas' => true,
+            'daftarKelas' => $daftarKelas,
+            'kelas' => null,
+            'filter' => $this->filterBawaan(),
+            'filterAktif' => false,
+            'jumlahAnak' => 0,
+            'observasiPekanIni' => 0,
+            'sudahDiobservasi' => 0,
+            'tindakLanjutBerjalan' => 0,
+            'observasis' => collect(),
+            'totalTersaring' => 0,
+            'belumObservasi' => collect(),
+            'saranStrategi' => collect(),
+            'tindakLanjut' => collect(),
+            'kosong' => true,
+            'rentangLabel' => $this->labelPekanIni(),
+            'opsiFilter' => $this->opsiFilter(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function susunFilter(array $data, int $kelasId): array
+    {
+        return array_merge($this->filterBawaan(), [
+            'kelas' => $kelasId,
             'q' => trim((string) ($data['q'] ?? '')),
             'periode' => $data['periode'] ?? self::PERIODE_BAWAN,
             'aspek' => $data['aspek'] ?? null,
@@ -68,38 +110,60 @@ class DashboardController extends Controller
             'strategi' => $data['strategi'] ?? null,
             'respons' => $data['respons'] ?? null,
         ]);
+    }
 
-        $filterAktif = $filter['q'] !== ''
-            || $filter['periode'] !== self::PERIODE_BAWAN
-            || $filter['aspek'] !== null
-            || $filter['aktivitas'] !== null
-            || $filter['strategi'] !== null
-            || $filter['respons'] !== null;
+    /**
+     * @param  array<string, mixed>  $filter
+     */
+    private function filterAktif(array $filter): bool
+    {
+        if ($filter['q'] !== '' || $filter['periode'] !== self::PERIODE_BAWAN) {
+            return true;
+        }
 
-        $dasarObservasi = Observasi::query()
-            ->whereHas('anak', fn ($query) => $query->where('kelas_id', $kelas->id));
+        foreach (['aspek', 'aktivitas', 'strategi', 'respons'] as $kunci) {
+            if ($filter[$kunci] !== null) {
+                return true;
+            }
+        }
 
-        $rentangPekan = $this->rentangPekanIni();
-        $jumlahAnak = Anak::query()
-            ->where('kelas_id', $kelas->id)
-            ->where('aktif', true)
-            ->count();
+        return false;
+    }
 
-        $observasiPekanIni = (clone $dasarObservasi)
-            ->whereBetween('tanggal', $rentangPekan)
-            ->count();
+    private function queryObservasiKelas(int $kelasId): Builder
+    {
+        return Observasi::query()
+            ->whereHas('anak', fn ($query) => $query->where('kelas_id', $kelasId));
+    }
 
-        $sudahDiobservasi = (clone $dasarObservasi)
-            ->whereBetween('tanggal', $rentangPekan)
-            ->distinct()
-            ->count('anak_id');
+    /**
+     * @return array{jumlahAnak: int, observasiPekanIni: int, sudahDiobservasi: int, tindakLanjutBerjalan: int}
+     */
+    private function hitungStatistik(int $kelasId): array
+    {
+        $observasiPekanIni = $this->queryObservasiKelas($kelasId)
+            ->whereBetween('tanggal', $this->rentangPekanIni());
 
-        $tindakLanjutBerjalan = TindakLanjut::query()
-            ->whereIn('status', ['berjalan'])
-            ->whereHas('alternatif.anak', fn ($query) => $query->where('kelas_id', $kelas->id))
-            ->count();
+        return [
+            'jumlahAnak' => Anak::query()
+                ->where('kelas_id', $kelasId)
+                ->where('aktif', true)
+                ->count(),
+            'observasiPekanIni' => (clone $observasiPekanIni)->count(),
+            'sudahDiobservasi' => (clone $observasiPekanIni)->distinct()->count('anak_id'),
+            'tindakLanjutBerjalan' => TindakLanjut::query()
+                ->whereIn('status', ['berjalan'])
+                ->whereHas('alternatif.anak', fn ($query) => $query->where('kelas_id', $kelasId))
+                ->count(),
+        ];
+    }
 
-        $queryObservasi = (clone $dasarObservasi)
+    /**
+     * @param  array<string, mixed>  $filter
+     */
+    private function queryObservasiTersaring(int $kelasId, array $filter): Builder
+    {
+        $query = $this->queryObservasiKelas($kelasId)
             ->with([
                 'anak:id,nama,nama_panggilan',
                 'aktivitas:id,nama',
@@ -109,48 +173,57 @@ class DashboardController extends Controller
 
         $rentang = $this->rentangPeriode($filter['periode']);
         if ($rentang !== null) {
-            $queryObservasi->whereBetween('tanggal', $rentang);
+            $query->whereBetween('tanggal', $rentang);
         }
 
         if ($filter['q'] !== '') {
             $cari = $filter['q'];
-            $queryObservasi->whereHas('anak', function ($query) use ($cari) {
+            $query->whereHas('anak', function ($query) use ($cari) {
                 $query->where('nama', 'like', "%{$cari}%")
                     ->orWhere('nama_panggilan', 'like', "%{$cari}%");
             });
         }
 
-        foreach (['aspek' => 'aspek_id', 'aktivitas' => 'aktivitas_id', 'strategi' => 'strategi_id'] as $kunci => $kolom) {
+        $kolomFilter = [
+            'aspek' => 'aspek_id',
+            'aktivitas' => 'aktivitas_id',
+            'strategi' => 'strategi_id',
+            'respons' => 'kategori_respons',
+        ];
+
+        foreach ($kolomFilter as $kunci => $kolom) {
             if ($filter[$kunci] !== null) {
-                $queryObservasi->where($kolom, $filter[$kunci]);
+                $query->where($kolom, $filter[$kunci]);
             }
         }
 
-        if ($filter['respons'] !== null) {
-            $queryObservasi->where('kategori_respons', $filter['respons']);
-        }
+        return $query;
+    }
 
-        $totalTersaring = (clone $queryObservasi)->count();
-
-        $observasis = (clone $queryObservasi)
+    private function ambilObservasiTerbaru(Builder $queryObservasi): Collection
+    {
+        return (clone $queryObservasi)
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->limit(self::BATAS_TERBARU)
             ->get()
             ->map(fn (Observasi $observasi) => [
                 'id' => $observasi->id,
-                'anak' => $observasi->anak->nama_panggilan ?: $observasi->anak->nama,
+                'anak' => $this->namaAnak($observasi->anak),
                 'aktivitas' => $observasi->aktivitas->nama,
                 'strategi' => $observasi->strategi->nama,
                 'aspek' => $observasi->aspek->nama,
                 'respons' => $observasi->kategori_respons->value,
                 'labelRespons' => $observasi->kategori_respons->label(),
-                'tanggal' => Carbon::parse($observasi->tanggal)->locale('id')->translatedFormat('j M Y'),
-                'tanggalPendek' => Carbon::parse($observasi->tanggal)->locale('id')->translatedFormat('j M'),
+                'tanggal' => $this->formatTanggal($observasi->tanggal),
+                'tanggalPendek' => $this->formatTanggal($observasi->tanggal, self::FORMAT_TANGGAL_PENDEK),
             ]);
+    }
 
-        $belumObservasi = Anak::query()
-            ->where('kelas_id', $kelas->id)
+    private function ambilBelumObservasi(int $kelasId): Collection
+    {
+        return Anak::query()
+            ->where('kelas_id', $kelasId)
             ->where('aktif', true)
             ->whereDoesntHave('observasi', fn ($query) => $query->whereBetween('tanggal', $this->rentangTujuhHari()))
             ->withMax('observasi', 'tanggal')
@@ -158,15 +231,18 @@ class DashboardController extends Controller
             ->get()
             ->map(fn (Anak $anak) => [
                 'id' => $anak->id,
-                'nama' => $anak->nama_panggilan ?: $anak->nama,
+                'nama' => $this->namaAnak($anak),
                 'terakhir' => $anak->observasi_max_tanggal === null
                     ? 'Belum pernah diobservasi'
                     : 'Terakhir '.Carbon::parse($anak->observasi_max_tanggal)->diffInDays(now()).' hari lalu',
             ]);
+    }
 
-        $saranStrategi = AlternatifStrategi::query()
+    private function ambilSaranStrategi(int $kelasId): Collection
+    {
+        return AlternatifStrategi::query()
             ->where('status', 'disarankan')
-            ->whereHas('anak', fn ($query) => $query->where('kelas_id', $kelas->id))
+            ->whereHas('anak', fn ($query) => $query->where('kelas_id', $kelasId))
             ->with(['anak:id,nama,nama_panggilan', 'strategi:id,nama'])
             ->orderByDesc('dibuat_pada')
             ->limit(3)
@@ -174,14 +250,17 @@ class DashboardController extends Controller
             ->map(fn (AlternatifStrategi $alternatif) => [
                 'id' => $alternatif->id,
                 'anak_id' => $alternatif->anak_id,
-                'anak' => $alternatif->anak->nama_panggilan ?: $alternatif->anak->nama,
+                'anak' => $this->namaAnak($alternatif->anak),
                 'strategi' => $alternatif->strategi->nama,
                 'dasar' => $alternatif->dasar_saran,
             ]);
+    }
 
-        $tindakLanjut = TindakLanjut::query()
+    private function ambilTindakLanjut(int $kelasId): Collection
+    {
+        return TindakLanjut::query()
             ->whereIn('status', ['direncanakan', 'berjalan'])
-            ->whereHas('alternatif.anak', fn ($query) => $query->where('kelas_id', $kelas->id))
+            ->whereHas('alternatif.anak', fn ($query) => $query->where('kelas_id', $kelasId))
             ->with(['alternatif.anak:id,nama,nama_panggilan', 'alternatif.strategi:id,nama'])
             ->orderBy('tanggal_mulai')
             ->limit(3)
@@ -190,31 +269,21 @@ class DashboardController extends Controller
                 'id' => $item->id,
                 'rencana' => $item->rencana,
                 'status' => $item->status,
-                'anak' => $item->alternatif->anak->nama_panggilan ?: $item->alternatif->anak->nama,
+                'anak' => $this->namaAnak($item->alternatif->anak),
                 'strategi' => $item->alternatif->strategi->nama,
-                'tanggalMulai' => $item->tanggal_mulai->locale('id')->translatedFormat('j M Y'),
-                'tanggalMulaiPendek' => $item->tanggal_mulai->locale('id')->translatedFormat('j M'),
+                'tanggalMulai' => $this->formatTanggal($item->tanggal_mulai),
+                'tanggalMulaiPendek' => $this->formatTanggal($item->tanggal_mulai, self::FORMAT_TANGGAL_PENDEK),
             ]);
+    }
 
-        return view('guru.dashboard', [
-            'tanpaKelas' => false,
-            'daftarKelas' => $daftarKelas,
-            'kelas' => $kelas,
-            'filter' => $filter,
-            'filterAktif' => $filterAktif,
-            'jumlahAnak' => $jumlahAnak,
-            'observasiPekanIni' => $observasiPekanIni,
-            'sudahDiobservasi' => $sudahDiobservasi,
-            'tindakLanjutBerjalan' => $tindakLanjutBerjalan,
-            'observasis' => $observasis,
-            'totalTersaring' => $totalTersaring,
-            'belumObservasi' => $belumObservasi,
-            'saranStrategi' => $saranStrategi,
-            'tindakLanjut' => $tindakLanjut,
-            'kosong' => $observasiPekanIni === 0 && $saranStrategi->isEmpty() && $tindakLanjut->isEmpty(),
-            'rentangLabel' => $this->labelPekanIni(),
-            'opsiFilter' => $this->opsiFilter(),
-        ]);
+    private function namaAnak(Anak $anak): string
+    {
+        return $anak->nama_panggilan ?: $anak->nama;
+    }
+
+    private function formatTanggal(mixed $tanggal, string $format = self::FORMAT_TANGGAL): string
+    {
+        return Carbon::parse($tanggal)->locale('id')->translatedFormat($format);
     }
 
     /**
@@ -269,8 +338,8 @@ class DashboardController extends Controller
     {
         [$mulai, $selesai] = $this->rentangPekanIni();
 
-        return Carbon::parse($mulai)->locale('id')->translatedFormat('j M')
-            .' - '.Carbon::parse($selesai)->locale('id')->translatedFormat('j M Y');
+        return $this->formatTanggal($mulai, self::FORMAT_TANGGAL_PENDEK)
+            .' - '.$this->formatTanggal($selesai);
     }
 
     /**
