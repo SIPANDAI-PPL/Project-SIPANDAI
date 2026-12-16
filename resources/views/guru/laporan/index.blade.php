@@ -205,7 +205,7 @@
                     $judul = $item->jenis === 'anak'
                         ? 'Per anak · '.($item->anak?->nama_panggilan ?: $item->anak?->nama ?? 'Anak')
                         : 'Per kelas · '.$cetakKelas($item->kelas);
-                    $periode = \App\Http\Controllers\Guru\LaporanRingkasanController::labelPeriode($item);
+                    $periode = \App\Services\LaporanRingkasanService::labelPeriode($item);
                     $dibuat = $item->dibuat_pada ? $item->dibuat_pada->copy()->locale('id')->translatedFormat('j M, H.i') : '-';
                 @endphp
                 <a href="{{ route('guru.laporan.show', $item) }}" class="block rounded-[10px] px-[10px] py-2 no-underline {{ $aktif ? 'bg-[#EEF0FF]' : 'hover:bg-slate-50' }}">
@@ -221,6 +221,10 @@
       </div>
 
       <div class="min-w-0 flex-1">
+        {{-- PBI-21: pesan jika ekspor laporan tidak membuat berkas. --}}
+        @if (session('error'))
+          <div role="alert" dusk="pesan-gagal-ekspor" class="mb-4 rounded-[10px] border border-[#F5B5B0] bg-[#FDECEC] px-3.5 py-3 text-[13px] font-bold text-[#8A1C12]">{{ session('error') }}</div>
+        @endif
         @if ($adaLaporan)
           @if ($hasil['jenis'] === 'anak')
             @include('guru.laporan._hasil-anak', ['hasil' => $hasil, 'laporan' => $laporan, 'lega' => $lega])

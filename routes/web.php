@@ -169,6 +169,18 @@ Route::middleware('auth')->group(function () {
             Route::get('/{laporan}', 'show')->whereNumber('laporan')->name('show');
         });
 
+    // PBI-21 Ekspor Laporan PDF dan Excel.
+    Route::middleware('peran:guru')
+        ->prefix('guru/laporan')
+        ->name('guru.laporan.')
+        ->controller(\App\Http\Controllers\Guru\EksporLaporanController::class)
+        ->group(function () {
+            Route::get('/{laporan}/unduh/{format}', 'unduh')
+                ->whereNumber('laporan')
+                ->whereIn('format', ['pdf', 'xlsx'])
+                ->name('unduh');
+        });
+
     // PBI-7 Formulir pencatatan observasi (guru saja).
     Route::middleware('peran:guru')
         ->prefix('guru/observasi')
