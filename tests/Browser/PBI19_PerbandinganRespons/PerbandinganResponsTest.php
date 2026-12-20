@@ -36,6 +36,9 @@ class PerbandinganResponsTest extends DuskTestCase
 
     private const TUNGGU = 10;
 
+    /** Jeda (milidetik) antarlangkah agar proses mudah ditonton lewat noVNC. */
+    private const JEDA = 1000;
+
     private User $mia;
 
     private Anak $raka;
@@ -120,6 +123,7 @@ class PerbandinganResponsTest extends DuskTestCase
 
             $browser->select('@pilih-tindak-lanjut', (string) $this->tl1->id)
                 ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama)
+                ->pause(self::JEDA)
                 ->assertSeeIn('@total-sebelum', '3 observasi')
                 ->assertSeeIn('@dominan-sebelum', 'Kurang Antusias')
                 ->assertSeeIn('@panel-sebelum', 'Kurang Antusias:')
@@ -132,7 +136,8 @@ class PerbandinganResponsTest extends DuskTestCase
                 ->assertSeeIn('@panel-evaluasi', "Kelompok kecil berhasil, dilanjutkan {$this->kodeUnik()}.")
                 ->assertSeeIn('@panel-sebelum', $this->catatanSebelum)
                 ->assertSeeIn('@panel-sesudah', $this->catatanSesudah)
-                ->assertSeeIn('@tabel-aspek', "Bahasa {$this->kodeUnik()}");
+                ->assertSeeIn('@tabel-aspek', "Bahasa {$this->kodeUnik()}")
+                ->pause(self::JEDA);
         });
     }
 
@@ -144,17 +149,20 @@ class PerbandinganResponsTest extends DuskTestCase
             $this->bukaPerbandingan($browser, $this->raka);
 
             $browser->select('@pilih-tindak-lanjut', (string) $this->tl1->id)
-                ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama);
+                ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama)
+                ->pause(self::JEDA);
 
             $this->isiTanggal($browser, 'sebelum_dari', '2026-11-01');
             $this->isiTanggal($browser, 'sebelum_sampai', '2026-11-05');
+            $browser->pause(self::JEDA);
 
             $browser->click('@tombol-terapkan')
                 ->waitForTextIn('@total-sebelum', '2 observasi', self::TUNGGU)
                 ->assertSeeIn('@panel-sebelum', '02/11/2026')
                 ->assertSeeIn('@panel-sebelum', '04/11/2026')
                 ->assertDontSeeIn('@panel-sebelum', '07/11/2026')
-                ->assertSeeIn('@total-sesudah', '3 observasi');
+                ->assertSeeIn('@total-sesudah', '3 observasi')
+                ->pause(self::JEDA);
         });
     }
 
@@ -171,10 +179,12 @@ class PerbandinganResponsTest extends DuskTestCase
 
             $browser->assertSelected('@pilih-tindak-lanjut', (string) $this->tl2->id)
                 ->waitForTextIn('@strategi-diterapkan', $this->tl2->alternatif->strategi->nama)
+                ->pause(self::JEDA)
                 ->assertSeeIn('@total-sebelum', '1 observasi')
                 ->assertSeeIn('@kosong-sesudah', 'Belum ada data observasi setelah strategi diterapkan')
                 ->assertSeeIn('@panel-evaluasi', 'Tindak lanjut ini belum dievaluasi.')
-                ->assertAttribute('@indikator-perubahan', 'data-arah', 'kosong');
+                ->assertAttribute('@indikator-perubahan', 'data-arah', 'kosong')
+                ->pause(self::JEDA);
         });
     }
 
@@ -204,8 +214,10 @@ class PerbandinganResponsTest extends DuskTestCase
             ->waitForLocation('/login')
             ->type('login', $this->mia->nama_pengguna)
             ->type('kata_sandi', self::SANDI_MIA)
+            ->pause(self::JEDA)
             ->press('Masuk')
-            ->waitUntilMissing('input[name="kata_sandi"]');
+            ->waitUntilMissing('input[name="kata_sandi"]')
+            ->pause(self::JEDA);
     }
 
     /**
@@ -216,9 +228,11 @@ class PerbandinganResponsTest extends DuskTestCase
         return $browser->clickLink('Perbandingan Respons')
             ->waitForLocation('/guru/perbandingan-respons')
             ->waitFor('@anak-'.$anak->id)
+            ->pause(self::JEDA)
             ->click('@anak-'.$anak->id)
             ->waitForLocation('/guru/anak/'.$anak->id.'/perbandingan-respons')
-            ->waitFor('@form-perbandingan');
+            ->waitFor('@form-perbandingan')
+            ->pause(self::JEDA);
     }
 
     /**

@@ -36,6 +36,9 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
 
     private const TUNGGU = 10;
 
+    /** Jeda (milidetik) antarlangkah agar proses mudah ditonton lewat noVNC. */
+    private const JEDA = 1000;
+
     private User $mia;
 
     private Kelas $kelas;
@@ -76,15 +79,18 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
             $this->bukaDaftar($browser)
                 ->click('@evaluasi-'.$this->tindakLanjut->id)
                 ->waitForText('Catat Evaluasi Tindak Lanjut')
+                ->pause(self::JEDA)
                 ->assertInputValue('@isi-tanggal', now()->toDateString())
                 ->click('@status-berhasil')
                 ->type('@isi-catatan', 'Anak mulai aktif mengikuti kegiatan kelompok.')
+                ->pause(self::JEDA)
                 ->click('@tombol-simpan')
                 ->waitForTextIn('@pesan-status', 'Evaluasi tindak lanjut berhasil disimpan.', self::TUNGGU)
                 ->assertSeeIn('@status-tindak-lanjut', 'Sudah Dievaluasi')
                 ->assertSeeIn('@riwayat-evaluasi', 'Berhasil')
                 ->assertSeeIn('@riwayat-evaluasi', 'Anak mulai aktif mengikuti kegiatan kelompok.')
-                ->assertSeeIn('@riwayat-evaluasi', $this->mia->nama);
+                ->assertSeeIn('@riwayat-evaluasi', $this->mia->nama)
+                ->pause(self::JEDA);
         });
 
         $evaluasi = $this->tindakLanjut->evaluasi()->firstOrFail();
@@ -118,17 +124,20 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
         $this->browse(function (Browser $browser) use ($tindakLanjutKedua, $evaluasi) {
             $this->login($browser, $this->mia);
             $this->bukaDetail($browser, $tindakLanjutKedua)
+                ->pause(self::JEDA)
                 ->click('@ubah-evaluasi-'.$evaluasi->id)
                 ->waitForText('Ubah Evaluasi Tindak Lanjut')
                 ->assertRadioSelected('status_efektivitas', 'tidak_efektif')
                 ->click('@status-perlu-penyesuaian')
                 ->clear('@isi-catatan')
                 ->type('@isi-catatan', 'Kegiatan perlu disesuaikan dengan kebutuhan anak.')
+                ->pause(self::JEDA)
                 ->click('@tombol-simpan')
                 ->waitForTextIn('@pesan-status', 'Evaluasi tindak lanjut berhasil diperbarui.', self::TUNGGU)
                 ->assertSeeIn('@status-tindak-lanjut', 'Sudah Dievaluasi')
                 ->assertSeeIn('@riwayat-evaluasi', 'Perlu Penyesuaian')
-                ->assertSeeIn('@riwayat-evaluasi', 'Kegiatan perlu disesuaikan dengan kebutuhan anak.');
+                ->assertSeeIn('@riwayat-evaluasi', 'Kegiatan perlu disesuaikan dengan kebutuhan anak.')
+                ->pause(self::JEDA);
         });
 
         $evaluasi->refresh();
@@ -145,10 +154,12 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
             $this->login($browser, $this->mia);
             $this->bukaFormulirCatat($browser)
                 ->type('@isi-catatan', '   ')
+                ->pause(self::JEDA)
                 ->click('@tombol-simpan')
                 ->waitForTextIn('@galat-status', 'Status efektivitas wajib dipilih.', self::TUNGGU)
                 ->assertSeeIn('@galat-catatan', 'Catatan evaluasi wajib diisi.')
-                ->assertPathIs($this->urlDetail('/catat'));
+                ->assertPathIs($this->urlDetail('/catat'))
+                ->pause(self::JEDA);
         });
 
         $this->assertSame(0, $this->tindakLanjut->evaluasi()->count());
@@ -170,8 +181,10 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
             ->waitForLocation('/login')
             ->type('login', $pengguna->nama_pengguna)
             ->type('kata_sandi', self::SANDI)
+            ->pause(self::JEDA)
             ->press('Masuk')
-            ->waitUntilMissing('input[name="kata_sandi"]');
+            ->waitUntilMissing('input[name="kata_sandi"]')
+            ->pause(self::JEDA);
     }
 
     /**
@@ -181,7 +194,8 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
     {
         return $browser->clickLink('Evaluasi Tindak Lanjut')
             ->waitForLocation('/guru/tindak-lanjut/evaluasi')
-            ->waitForText('Tindak lanjut berjalan');
+            ->waitForText('Tindak lanjut berjalan')
+            ->pause(self::JEDA);
     }
 
     /**
@@ -197,7 +211,8 @@ class EvaluasiTindakLanjutTest extends DuskTestCase
             });
 
         return $browser->waitForLocation('/guru/tindak-lanjut/evaluasi/'.$tindakLanjut->id)
-            ->waitForText('Ringkasan tindak lanjut');
+            ->waitForText('Ringkasan tindak lanjut')
+            ->pause(self::JEDA);
     }
 
     private function bukaFormulirCatat(Browser $browser): Browser
