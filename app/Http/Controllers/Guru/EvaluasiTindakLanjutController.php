@@ -23,13 +23,19 @@ class EvaluasiTindakLanjutController extends Controller
 
     public const STATUS_SELESAI = 'selesai';
 
+    public const STATUS_SUDAH_DIEVALUASI = TindakLanjut::STATUS_SUDAH_DIEVALUASI;
+
     public const STATUS = [
         'direncanakan' => 'Direncanakan',
         'berjalan' => 'Berjalan',
         'selesai' => 'Selesai',
+        self::STATUS_SUDAH_DIEVALUASI => self::STATUS_SUDAH_DIEVALUASI,
     ];
 
     private const PER_HALAMAN = 10;
+
+    /** Format tanggal pada pesan dan riwayat perubahan, contoh 26/11/2026. */
+    private const FORMAT_TANGGAL = 'd/m/Y';
 
     /**
      * Daftar tindak lanjut untuk dievaluasi. Hanya anak di kelas yang diampu guru (NFR-04).
@@ -43,32 +49,36 @@ class EvaluasiTindakLanjutController extends Controller
         $idKelas = $kelasDipilih ? [$kelasDipilih->id] : $daftarKelas->modelKeys();
 
         $dasar = fn (): Builder => TindakLanjut::query()
+            ->whereIn('status', ['berjalan', self::STATUS_SELESAI, self::STATUS_SUDAH_DIEVALUASI])
             ->whereHas('alternatif.anak', fn (Builder $query) => $query->whereIn('kelas_id', $idKelas));
 
         $awalPekan = Carbon::today()->startOfWeek(Carbon::MONDAY);
         $ringkasan = [
             'berjalan' => $dasar()->where('status', 'berjalan')->count(),
-            'belum_dievaluasi' => $dasar()->where('status', '!=', self::STATUS_SELESAI)->whereDoesntHave('evaluasi')->count(),
+            'belum_dievaluasi' => $dasar()->whereDoesntHave('evaluasi')->count(),
             'observasi_pekan_ini' => Observasi::query()
                 ->whereIn('tindak_lanjut_id', $dasar()->select('id'))
                 ->whereBetween('tanggal', [$awalPekan->toDateString(), $awalPekan->copy()->endOfWeek(Carbon::SUNDAY)->toDateString()])
                 ->count(),
-            'selesai' => $dasar()->where('status', self::STATUS_SELESAI)->whereHas('evaluasi')->count(),
+            'selesai' => $dasar()
+                ->whereIn('status', [self::STATUS_SELESAI, self::STATUS_SUDAH_DIEVALUASI])
+                ->whereHas('evaluasi')
+                ->count(),
         ];
 
         $filter = [
             'cari' => trim((string) $request->query('cari', '')),
             'status' => array_key_exists($request->query('status'), self::STATUS) ? $request->query('status') : '',
-            'kesimpulan' => in_array($request->query('kesimpulan'), ['belum', ...array_keys(EvaluasiTindakLanjut::KESIMPULAN)], true)
-                ? $request->query('kesimpulan') : '',
+            'status_efektivitas' => in_array($request->query('status_efektivitas'), ['belum', ...array_keys(EvaluasiTindakLanjut::STATUS_EFEKTIVITAS)], true)
+                ? $request->query('status_efektivitas') : '',
             'periode' => preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('periode')) === 1 ? $request->query('periode') : '',
         ];
 
-        // Kesimpulan evaluasi terakhir (tanggal terbaru, lalu id terbesar) per tindak lanjut.
-        $kesimpulanTerakhir = EvaluasiTindakLanjut::query()
-            ->select('kesimpulan')
+        // Status efektivitas evaluasi terakhir (tanggal terbaru, lalu id terbesar) per tindak lanjut.
+        $statusTerakhir = EvaluasiTindakLanjut::query()
+            ->select('status_efektivitas')
             ->whereColumn('tindak_lanjut_id', 'tindak_lanjut.id')
-            ->orderByDesc('tanggal')
+            ->orderByDesc('tanggal_evaluasi')
             ->orderByDesc('id')
             ->limit(1);
 
@@ -78,10 +88,10 @@ class EvaluasiTindakLanjutController extends Controller
                 fn (Builder $anak) => $anak->where('nama', 'like', '%'.addcslashes($filter['cari'], '%_\\').'%'),
             ))
             ->when($filter['status'] !== '', fn (Builder $query) => $query->where('status', $filter['status']))
-            ->when($filter['kesimpulan'] === 'belum', fn (Builder $query) => $query->whereDoesntHave('evaluasi'))
+            ->when($filter['status_efektivitas'] === 'belum', fn (Builder $query) => $query->whereDoesntHave('evaluasi'))
             ->when(
-                $filter['kesimpulan'] !== '' && $filter['kesimpulan'] !== 'belum',
-                fn (Builder $query) => $query->where($kesimpulanTerakhir, $filter['kesimpulan']),
+                $filter['status_efektivitas'] !== '' && $filter['status_efektivitas'] !== 'belum',
+                fn (Builder $query) => $query->where($statusTerakhir, $filter['status_efektivitas']),
             )
             ->when($filter['periode'] !== '', function (Builder $query) use ($filter) {
                 $awal = Carbon::createFromFormat('Y-m-d', $filter['periode'].'-01')->startOfDay();
@@ -91,7 +101,7 @@ class EvaluasiTindakLanjutController extends Controller
             ->with([
                 'alternatif.anak.kelas',
                 'alternatif.strategi',
-                'evaluasi' => fn ($query) => $query->orderByDesc('tanggal')->orderByDesc('id'),
+                'evaluasi' => fn ($query) => $query->orderByDesc('tanggal_evaluasi')->orderByDesc('id'),
             ])
             ->orderByDesc('tanggal_mulai')
             ->orderByDesc('id')
@@ -118,7 +128,7 @@ class EvaluasiTindakLanjutController extends Controller
         $tindakLanjut->load([
             'alternatif.aturan.strategiAsal',
             'observasi' => fn ($query) => $query->orderBy('tanggal')->orderBy('id')->with('aktivitas', 'aspek', 'strategi'),
-            'evaluasi' => fn ($query) => $query->orderByDesc('tanggal')->orderByDesc('id')->with('pencatat'),
+            'evaluasi' => fn ($query) => $query->orderByDesc('tanggal_evaluasi')->orderByDesc('id')->with('guru'),
             'riwayatPerubahan' => fn ($query) => $query->whereIn('aksi', ['tambah', 'ubah'])->orderBy('id')->with('pengguna'),
         ]);
 
@@ -146,7 +156,7 @@ class EvaluasiTindakLanjutController extends Controller
         $hasil = DB::transaction(function () use ($ids, $anakId, $request, $tindakLanjut) {
             // Kunci baris agar tidak bentrok dengan evaluasi yang menyelesaikan tindak lanjut bersamaan.
             $terkini = TindakLanjut::query()->lockForUpdate()->findOrFail($tindakLanjut->id);
-            if ($terkini->status === self::STATUS_SELESAI) {
+            if ($this->tautanTerkunci($terkini->status)) {
                 return 'selesai';
             }
 
@@ -163,7 +173,7 @@ class EvaluasiTindakLanjutController extends Controller
                 'tindak_lanjut_id' => $terkini->id,
                 'aksi' => 'tautkan',
                 'keterangan' => $cocok->count().' observasi lanjutan ditautkan ('
-                    .$cocok->map(fn (Observasi $observasi) => $observasi->tanggal->format('d/m/Y'))->implode(', ').').',
+                    .$cocok->map(fn (Observasi $observasi) => $observasi->tanggal->format(self::FORMAT_TANGGAL))->implode(', ').').',
                 'waktu' => now(),
             ]);
 
@@ -171,7 +181,7 @@ class EvaluasiTindakLanjutController extends Controller
         });
 
         return match ($hasil) {
-            'selesai' => $this->tolakSelesai($tindakLanjut),
+            'selesai' => $this->tolakTautanTerkunci($tindakLanjut),
             'tidak-cocok' => redirect()
                 ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
                 ->withErrors(['observasi_ids' => 'Sebagian observasi tidak dapat ditautkan karena sudah tertaut ke tindak lanjut lain atau tanggalnya sebelum tanggal mulai. Muat ulang halaman lalu coba lagi.']),
@@ -188,7 +198,7 @@ class EvaluasiTindakLanjutController extends Controller
 
         $hasil = DB::transaction(function () use ($request, $tindakLanjut, $observasi) {
             $terkini = TindakLanjut::query()->lockForUpdate()->findOrFail($tindakLanjut->id);
-            if ($terkini->status === self::STATUS_SELESAI) {
+            if ($this->tautanTerkunci($terkini->status)) {
                 return 'selesai';
             }
 
@@ -199,7 +209,7 @@ class EvaluasiTindakLanjutController extends Controller
                 'dilakukan_oleh' => $request->user()->id,
                 'tindak_lanjut_id' => $terkini->id,
                 'aksi' => 'lepas',
-                'keterangan' => 'Tautan observasi '.$observasi->tanggal->format('d/m/Y').' dilepas.',
+                'keterangan' => 'Tautan observasi '.$observasi->tanggal->format(self::FORMAT_TANGGAL).' dilepas.',
                 'waktu' => now(),
             ]);
 
@@ -207,28 +217,28 @@ class EvaluasiTindakLanjutController extends Controller
         });
 
         if ($hasil === 'selesai') {
-            return $this->tolakSelesai($tindakLanjut);
+            return $this->tolakTautanTerkunci($tindakLanjut);
         }
 
         return redirect()
             ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
-            ->with('status', 'Tautan observasi '.$observasi->tanggal->format('d/m/Y').' berhasil dilepas.');
+            ->with('status', 'Tautan observasi '.$observasi->tanggal->format(self::FORMAT_TANGGAL).' berhasil dilepas.');
     }
 
     public function create(Request $request, TindakLanjut $tindakLanjut): View|RedirectResponse
     {
         $this->pastikanAkses($request, $tindakLanjut);
 
-        if ($tindakLanjut->status === self::STATUS_SELESAI) {
-            return $this->tolakSelesai($tindakLanjut);
+        if (! $this->bisaDievaluasi($tindakLanjut->status)) {
+            return $this->tolakEvaluasi($tindakLanjut);
         }
 
         return $this->tampilkanFormulir($tindakLanjut, null);
     }
 
     /**
-     * Setiap evaluasi disimpan sebagai baris baru, jadi evaluasi sebelumnya tetap tersimpan.
-     * Kesimpulan "dihentikan" atau centang "Tandai selesai" mengubah status tindak lanjut menjadi selesai.
+     * Setiap evaluasi disimpan sebagai baris baru, lalu status tindak lanjut diperbarui
+     * menjadi "Sudah Dievaluasi".
      */
     public function store(SimpanEvaluasiTindakLanjutRequest $request, TindakLanjut $tindakLanjut): RedirectResponse
     {
@@ -236,30 +246,27 @@ class EvaluasiTindakLanjutController extends Controller
 
         $evaluasi = DB::transaction(function () use ($data, $request, $tindakLanjut) {
             $terkini = TindakLanjut::query()->lockForUpdate()->findOrFail($tindakLanjut->id);
-            if ($terkini->status === self::STATUS_SELESAI) {
+            if (! $this->bisaDievaluasi($terkini->status)) {
                 return null;
             }
 
             $evaluasi = EvaluasiTindakLanjut::create([
                 'tindak_lanjut_id' => $terkini->id,
-                'tanggal' => $data['tanggal'],
-                'kesimpulan' => $data['kesimpulan'],
-                'catatan' => $data['catatan'] ?? null,
-                'dicatat_oleh' => $request->user()->id,
+                'guru_id' => $request->user()->id,
+                'tanggal_evaluasi' => $data['tanggal_evaluasi'],
+                'status_efektivitas' => $data['status_efektivitas'],
+                'catatan_evaluasi' => $data['catatan_evaluasi'],
+                'rekomendasi_lanjutan' => $data['rekomendasi_lanjutan'] ?? null,
             ]);
 
-            $selesai = self::menyelesaikan($data, $request);
-            if ($selesai) {
-                $terkini->update(['status' => self::STATUS_SELESAI]);
-            }
+            $terkini->update(['status' => self::STATUS_SUDAH_DIEVALUASI]);
 
             // NFR-08: setiap evaluasi tercatat beserta pengguna dan waktunya.
             RiwayatPerubahan::create([
                 'dilakukan_oleh' => $request->user()->id,
                 'tindak_lanjut_id' => $terkini->id,
                 'aksi' => 'evaluasi',
-                'keterangan' => 'Evaluasi '.$evaluasi->tanggal->format('d/m/Y').' dicatat dengan kesimpulan '.$evaluasi->labelKesimpulan().'.'
-                    .($selesai ? ' Status tindak lanjut menjadi selesai.' : ''),
+                'keterangan' => 'Evaluasi '.$evaluasi->tanggal_evaluasi->format(self::FORMAT_TANGGAL).' dicatat dengan status efektivitas '.$evaluasi->labelStatusEfektivitas().'. Status tindak lanjut menjadi '.self::STATUS_SUDAH_DIEVALUASI.'.',
                 'waktu' => now(),
             ]);
 
@@ -267,12 +274,12 @@ class EvaluasiTindakLanjutController extends Controller
         });
 
         if ($evaluasi === null) {
-            return $this->tolakSelesai($tindakLanjut);
+            return $this->tolakEvaluasi($tindakLanjut);
         }
 
         return redirect()
             ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
-            ->with('status', "Evaluasi tindak lanjut untuk {$tindakLanjut->alternatif->anak->nama} berhasil disimpan.");
+            ->with('status', 'Evaluasi tindak lanjut berhasil disimpan.');
     }
 
     public function edit(Request $request, EvaluasiTindakLanjut $evaluasi): View
@@ -284,51 +291,26 @@ class EvaluasiTindakLanjutController extends Controller
     }
 
     /**
-     * Perubahan dicatat di riwayat_perubahan (aksi "evaluasi"). Status tindak lanjut hanya
-     * mengikuti evaluasi terbaru: bila evaluasi terbaru tidak lagi menyelesaikan, status kembali berjalan.
+     * Perubahan dicatat di riwayat_perubahan (aksi "evaluasi"). Status tindak lanjut
+     * tetap "Sudah Dievaluasi" setelah evaluasi diperbarui.
      */
     public function update(SimpanEvaluasiTindakLanjutRequest $request, EvaluasiTindakLanjut $evaluasi): RedirectResponse
     {
         $data = $request->validated();
         $tindakLanjut = $evaluasi->tindakLanjut;
 
-        $hasil = DB::transaction(function () use ($data, $request, $evaluasi, $tindakLanjut) {
+        DB::transaction(function () use ($data, $request, $evaluasi, $tindakLanjut) {
             $terkini = TindakLanjut::query()->lockForUpdate()->findOrFail($tindakLanjut->id);
-            $terbaru = self::evaluasiTerbaru($terkini)?->is($evaluasi) ?? false;
 
-            $sebelum = [
-                'tanggal' => $evaluasi->tanggal->format('d/m/Y'),
-                'kesimpulan' => $evaluasi->labelKesimpulan(),
-                'catatan' => $evaluasi->catatan,
-            ];
+            $perubahan = self::isiPerubahanEvaluasi($evaluasi, $data);
 
-            $evaluasi->fill([
-                'tanggal' => $data['tanggal'],
-                'kesimpulan' => $data['kesimpulan'],
-                'catatan' => $data['catatan'] ?? null,
-            ]);
-
-            $perubahan = array_filter([
-                $sebelum['tanggal'] !== $evaluasi->tanggal->format('d/m/Y')
-                    ? "Tanggal {$sebelum['tanggal']} menjadi ".$evaluasi->tanggal->format('d/m/Y') : null,
-                $sebelum['kesimpulan'] !== $evaluasi->labelKesimpulan()
-                    ? "Kesimpulan {$sebelum['kesimpulan']} menjadi ".$evaluasi->labelKesimpulan() : null,
-                $sebelum['catatan'] !== $evaluasi->catatan ? 'Catatan evaluasi diubah' : null,
-            ]);
-
-            if ($terbaru) {
-                $selesai = self::menyelesaikan($data, $request);
-                if ($selesai && $terkini->status !== self::STATUS_SELESAI) {
-                    $terkini->status = self::STATUS_SELESAI;
-                    $perubahan[] = 'Status tindak lanjut menjadi selesai';
-                } elseif (! $selesai && $terkini->status === self::STATUS_SELESAI) {
-                    $terkini->status = $terkini->tanggal_mulai?->isFuture() ? 'direncanakan' : 'berjalan';
-                    $perubahan[] = "Status tindak lanjut kembali menjadi {$terkini->status}";
-                }
+            if ($terkini->status !== self::STATUS_SUDAH_DIEVALUASI) {
+                $terkini->status = self::STATUS_SUDAH_DIEVALUASI;
+                $perubahan[] = 'Status tindak lanjut menjadi '.self::STATUS_SUDAH_DIEVALUASI;
             }
 
             if ($perubahan === []) {
-                return 'tetap';
+                return;
             }
 
             $evaluasi->save();
@@ -341,13 +323,44 @@ class EvaluasiTindakLanjutController extends Controller
                 'keterangan' => 'Evaluasi diubah: '.implode('; ', $perubahan).'.',
                 'waktu' => now(),
             ]);
-
-            return 'diubah';
         });
 
         return redirect()
             ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
-            ->with('status', $hasil === 'tetap' ? 'Tidak ada perubahan pada evaluasi.' : 'Evaluasi berhasil diubah.');
+            ->with('status', 'Evaluasi tindak lanjut berhasil diperbarui.');
+    }
+
+    /**
+     * Isi evaluasi dengan data baru dan kembalikan daftar perubahan untuk riwayat.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    private static function isiPerubahanEvaluasi(EvaluasiTindakLanjut $evaluasi, array $data): array
+    {
+        $sebelum = [
+            'tanggal' => $evaluasi->tanggal_evaluasi?->format(self::FORMAT_TANGGAL) ?? '-',
+            'status' => $evaluasi->labelStatusEfektivitas(),
+            'catatan' => $evaluasi->catatan_evaluasi,
+            'rekomendasi' => $evaluasi->rekomendasi_lanjutan,
+        ];
+
+        $evaluasi->fill([
+            'tanggal_evaluasi' => $data['tanggal_evaluasi'],
+            'status_efektivitas' => $data['status_efektivitas'],
+            'catatan_evaluasi' => $data['catatan_evaluasi'],
+            'rekomendasi_lanjutan' => $data['rekomendasi_lanjutan'] ?? null,
+        ]);
+
+        $tanggalBaru = $evaluasi->tanggal_evaluasi?->format(self::FORMAT_TANGGAL) ?? '-';
+        $statusBaru = $evaluasi->labelStatusEfektivitas();
+
+        return array_values(array_filter([
+            $sebelum['tanggal'] !== $tanggalBaru ? "Tanggal {$sebelum['tanggal']} menjadi {$tanggalBaru}" : null,
+            $sebelum['status'] !== $statusBaru ? "Status efektivitas {$sebelum['status']} menjadi {$statusBaru}" : null,
+            $sebelum['catatan'] !== $evaluasi->catatan_evaluasi ? 'Catatan evaluasi diubah' : null,
+            $sebelum['rekomendasi'] !== $evaluasi->rekomendasi_lanjutan ? 'Rekomendasi lanjutan diubah' : null,
+        ]));
     }
 
     private function tampilkanFormulir(TindakLanjut $tindakLanjut, ?EvaluasiTindakLanjut $evaluasi): View
@@ -358,8 +371,6 @@ class EvaluasiTindakLanjutController extends Controller
         return view('guru.evaluasi-tindak-lanjut.form', [
             'tindakLanjut' => $tindakLanjut,
             'evaluasi' => $evaluasi,
-            // Centang "Tandai selesai" hanya berlaku pada evaluasi baru atau evaluasi terbaru.
-            'bisaMenyelesaikan' => $evaluasi === null || (self::evaluasiTerbaru($tindakLanjut)?->is($evaluasi) ?? false),
             'ringkasanRespons' => [
                 'jumlah' => $observasi->count(),
                 'awal' => $tindakLanjut->kategori_respons_awal,
@@ -393,23 +404,31 @@ class EvaluasiTindakLanjutController extends Controller
         abort_unless($request->user()->can('kelola', $tindakLanjut->alternatif->anak), 403, 'Akses ditolak.');
     }
 
-    private function tolakSelesai(TindakLanjut $tindakLanjut): RedirectResponse
+    private function bisaDievaluasi(string $status): bool
+    {
+        return in_array($status, ['berjalan', self::STATUS_SELESAI], true);
+    }
+
+    private function tautanTerkunci(string $status): bool
+    {
+        return in_array($status, [self::STATUS_SELESAI, self::STATUS_SUDAH_DIEVALUASI], true);
+    }
+
+    private function tolakEvaluasi(TindakLanjut $tindakLanjut): RedirectResponse
+    {
+        $pesan = $tindakLanjut->status === self::STATUS_SUDAH_DIEVALUASI
+            ? 'Tindak lanjut ini sudah dievaluasi. Ubah data evaluasi yang sudah ada.'
+            : 'Tindak lanjut ini belum dapat dievaluasi.';
+
+        return redirect()
+            ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
+            ->with('gagal', $pesan);
+    }
+
+    private function tolakTautanTerkunci(TindakLanjut $tindakLanjut): RedirectResponse
     {
         return redirect()
             ->route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut)
-            ->with('gagal', 'Tindak lanjut ini sudah selesai, jadi observasi dan evaluasi baru tidak dapat ditambahkan.');
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private static function menyelesaikan(array $data, Request $request): bool
-    {
-        return $data['kesimpulan'] === 'dihentikan' || $request->boolean('tandai_selesai');
-    }
-
-    private static function evaluasiTerbaru(TindakLanjut $tindakLanjut): ?EvaluasiTindakLanjut
-    {
-        return $tindakLanjut->evaluasi()->orderByDesc('tanggal')->orderByDesc('id')->first();
+            ->with('gagal', 'Tindak lanjut ini sudah selesai atau sudah dievaluasi, jadi tautan observasi tidak dapat diubah.');
     }
 }

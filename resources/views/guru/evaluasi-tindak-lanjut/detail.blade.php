@@ -2,7 +2,7 @@
     PBI-18 Detail Tindak Lanjut per anak: ringkasan, observasi lanjutan tertaut, riwayat evaluasi,
     dan modal "Tautkan observasi berikutnya".
     Butuh: $tindakLanjut (dengan alternatif.anak.kelas, alternatif.strategi, alternatif.aturan.strategiAsal,
-    observasi, evaluasi.pencatat, riwayatPerubahan.pengguna) dan $kandidatObservasi.
+    observasi, evaluasi.guru, riwayatPerubahan.pengguna) dan $kandidatObservasi.
 --}}
 @php
     extract(require resource_path('views/guru/evaluasi-tindak-lanjut/_gaya.php'));
@@ -10,7 +10,7 @@
     $anak = $tindakLanjut->alternatif->anak;
     $usiaBulan = \App\Models\Anak::hitungUsiaBulan($anak->tanggal_lahir);
     $usia = $usiaBulan < 0 ? '-' : intdiv($usiaBulan, 12).' tahun '.($usiaBulan % 12).' bulan';
-    $selesai = $tindakLanjut->status === 'selesai';
+    $selesai = in_array($tindakLanjut->status, ['selesai', \App\Models\TindakLanjut::STATUS_SUDAH_DIEVALUASI], true);
     $respons = $tindakLanjut->kategori_respons_awal;
     $strategiSebelumnya = $tindakLanjut->alternatif->aturan?->strategiAsal?->nama;
     $dicatat = $tindakLanjut->riwayatPerubahan->firstWhere('aksi', 'tambah');
@@ -41,7 +41,7 @@
             <p class="mt-1 text-sm text-gray-600">{{ $anak->kelas->kelompok }} {{ $anak->kelas->nama_kelas }} · {{ $usia }}</p>
         </div>
         <div class="flex shrink-0 flex-wrap gap-2">
-            <button type="button" disabled title="{{ $keteranganBandingkan }}" dusk="tombol-bandingkan" class="{{ $tombolGaris }} {{ $tombolNonaktif }}">Bandingkan respons</button>
+            <a href="{{ $urlBandingkan($tindakLanjut) }}" dusk="tombol-bandingkan" class="{{ $tombolGaris }}">Bandingkan respons</a>
             @unless ($selesai)
                 <a href="{{ route('guru.evaluasi-tindak-lanjut.create', $tindakLanjut) }}" dusk="tombol-catat-evaluasi" class="{{ $tombolUtama }}">
                     <span aria-hidden="true">+</span> Catat Evaluasi
@@ -69,7 +69,7 @@
             <div>
                 <dt class="{{ $kelasInfoLabel }}">Status</dt>
                 <dd class="mt-1">
-                    <span class="{{ $kelasBadge }} {{ $badgeStatus[$tindakLanjut->status] ?? $badgeStatus['selesai'] }}" dusk="status-tindak-lanjut">{{ ucfirst($tindakLanjut->status) }}</span>
+                    <span class="{{ $kelasBadge }} {{ $badgeStatus[$tindakLanjut->status] ?? $badgeStatus['selesai'] }}" dusk="status-tindak-lanjut">{{ $tindakLanjut->status }}</span>
                 </dd>
             </div>
             <div class="sm:col-span-2 lg:col-span-3">
@@ -141,16 +141,19 @@
                             <div class="flex items-start justify-between gap-3">
                                 <p class="flex items-center gap-2 text-sm font-semibold text-gray-900">
                                     <span class="h-2 w-2 shrink-0 rounded-full bg-indigo-900" aria-hidden="true"></span>
-                                    {{ $evaluasi->tanggal->format('d/m/Y') }}@if ($evaluasi->pencatat) · {{ $evaluasi->pencatat->nama }}@endif
+                                    {{ $evaluasi->tanggal_evaluasi?->format('d/m/Y') ?? '-' }}@if ($evaluasi->guru) · {{ $evaluasi->guru->nama }}@endif
                                 </p>
-                                <span class="{{ $kelasBadge }} {{ $badgeKesimpulan[$evaluasi->kesimpulan] ?? $badgeStatus['selesai'] }}">{{ $evaluasi->labelKesimpulan() }}</span>
+                                <span class="{{ $kelasBadge }} {{ $badgeStatusEfektivitas[$evaluasi->status_efektivitas] ?? $badgeStatus['selesai'] }}">{{ $evaluasi->labelStatusEfektivitas() }}</span>
                             </div>
-                            @if ($evaluasi->catatan)
-                                <p class="mt-1 pl-4 text-sm leading-relaxed text-gray-600">{{ $evaluasi->catatan }}</p>
+                            @if ($evaluasi->catatan_evaluasi)
+                                <p class="mt-1 pl-4 text-sm leading-relaxed text-gray-600">{{ $evaluasi->catatan_evaluasi }}</p>
+                            @endif
+                            @if ($evaluasi->rekomendasi_lanjutan)
+                                <p class="mt-1 pl-4 text-xs leading-relaxed text-gray-500">Rekomendasi lanjutan: {{ $evaluasi->rekomendasi_lanjutan }}</p>
                             @endif
                             <div class="mt-2 flex items-center gap-3 pl-4">
                                 <a href="{{ route('guru.evaluasi-tindak-lanjut.edit', $evaluasi) }}" dusk="ubah-evaluasi-{{ $evaluasi->id }}"
-                                    aria-label="Ubah evaluasi {{ $evaluasi->tanggal->format('d/m/Y') }}"
+                                    aria-label="Ubah evaluasi {{ $evaluasi->tanggal_evaluasi?->format('d/m/Y') }}"
                                     class="inline-flex items-center gap-[5px] whitespace-nowrap rounded-lg border border-transparent bg-[#FFF7E6] px-2.5 py-1 text-xs font-semibold text-[#D97706] transition-colors hover:border-[#D97706] motion-reduce:transition-none">
                                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M14.5 5.5l4 4M4 20l1-4.5L15.8 4.7a1.8 1.8 0 012.5 0l1 1a1.8 1.8 0 010 2.5L8.5 19 4 20z" />
