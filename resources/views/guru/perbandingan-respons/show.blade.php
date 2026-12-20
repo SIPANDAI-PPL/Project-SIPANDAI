@@ -4,10 +4,13 @@
 --}}
 @php
     $warna = \App\Services\RingkasanPolaResponsService::WARNA;
-    $labelKesimpulan = \App\Services\PerbandinganResponsService::LABEL_KESIMPULAN;
-    $badgeKesimpulan = [
+    $labelStatusEfektivitas = \App\Services\PerbandinganResponsService::LABEL_STATUS_EFEKTIVITAS;
+    $badgeStatusEfektivitas = [
+        'berhasil' => 'border-emerald-200 bg-emerald-50 text-emerald-800',
         'dilanjutkan' => 'border-emerald-200 bg-emerald-50 text-emerald-800',
+        'perlu_penyesuaian' => 'border-amber-200 bg-amber-50 text-amber-800',
         'diubah' => 'border-amber-200 bg-amber-50 text-amber-800',
+        'tidak_efektif' => 'border-red-200 bg-red-50 text-red-700',
         'dihentikan' => 'border-red-200 bg-red-50 text-red-700',
     ];
     $gayaPerubahan = [
@@ -127,7 +130,7 @@
                     <span>
                         <span class="block font-semibold">Indikator perubahan</span>
                         {{ $perubahan['kalimat'] }}
-                        <span class="block text-xs opacity-80">Respons terlibat = Terlibat aktif + Terlibat dengan pendampingan. Ini bahan refleksi guru, bukan penilaian tetap terhadap anak.</span>
+                        <span class="block text-xs opacity-80">Respons antusias = Antusias + Antusias dengan pendampingan. Ini bahan refleksi guru, bukan penilaian tetap terhadap anak.</span>
                     </span>
                 </p>
 
@@ -155,15 +158,22 @@
                             @else
                                 <ol class="mt-2 divide-y divide-gray-100">
                                     @foreach ($perbandingan['evaluasi'] as $evaluasi)
+                                        @php
+                                            // Kompatibel dengan kolom evaluasi lama (tanggal/kesimpulan/catatan)
+                                            // maupun kolom spesifikasi baru (tanggal_evaluasi/status_efektivitas/catatan_evaluasi).
+                                            $kodeStatus = $evaluasi->status_efektivitas ?: $evaluasi->kesimpulan;
+                                            $tanggalEvaluasi = $evaluasi->tanggal_evaluasi ?? $evaluasi->tanggal;
+                                            $catatanEvaluasi = $evaluasi->catatan_evaluasi ?? $evaluasi->catatan;
+                                        @endphp
                                         <li class="py-2.5">
                                             <div class="flex items-center justify-between gap-3">
-                                                <p class="text-sm font-medium text-gray-900">{{ $evaluasi->tanggal?->format('d/m/Y') ?? '-' }}</p>
-                                                <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium {{ $badgeKesimpulan[$evaluasi->kesimpulan] ?? 'border-gray-300 bg-gray-50 text-gray-700' }}">
-                                                    {{ $labelKesimpulan[$evaluasi->kesimpulan] ?? ucfirst($evaluasi->kesimpulan) }}
+                                                <p class="text-sm font-medium text-gray-900">{{ $tanggalEvaluasi?->format('d/m/Y') ?? '-' }}</p>
+                                                <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium {{ $badgeStatusEfektivitas[$kodeStatus] ?? 'border-gray-300 bg-gray-50 text-gray-700' }}">
+                                                    {{ $labelStatusEfektivitas[$kodeStatus] ?? ucfirst((string) $kodeStatus) }}
                                                 </span>
                                             </div>
-                                            @if ($evaluasi->catatan)
-                                                <p class="mt-0.5 text-sm text-gray-600">{{ $evaluasi->catatan }}</p>
+                                            @if ($catatanEvaluasi)
+                                                <p class="mt-0.5 text-sm text-gray-600">{{ $catatanEvaluasi }}</p>
                                             @endif
                                         </li>
                                     @endforeach
@@ -198,9 +208,9 @@
                                                     @if ($ringkas['total'] === 0)
                                                         <span class="text-gray-400">Belum ada catatan</span>
                                                     @else
-                                                        <p class="text-gray-900">{{ $ringkas['dominan'] ? 'Paling sering: '.$ringkas['dominan']->label() : 'Bervariasi' }}</p>
+                                                        <p class="text-gray-900">{{ $ringkas['dominan'] ? 'Paling sering: '.$layanan->labelKategori($ringkas['dominan']) : 'Bervariasi' }}</p>
                                                         <p class="mt-0.5 text-xs text-gray-500">
-                                                            {{ $ringkas['total'] }} observasi · terlibat {{ $layanan->formatPersen($ringkas['persenTerlibat']) }}%
+                                                            {{ $ringkas['total'] }} observasi · antusias {{ $layanan->formatPersen($ringkas['persenTerlibat']) }}%
                                                         </p>
                                                     @endif
                                                 </td>

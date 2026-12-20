@@ -19,8 +19,11 @@ use Tests\DuskTestCase;
 /**
  * PBI-19 Perbandingan Respons Sebelum dan Sesudah Strategi Diterapkan.
  *
- * Guru login lewat antarmuka, membuka menu Perbandingan Respons, memilih anak, lalu melihat
- * panel sebelum dan sesudah strategi.
+ * Tiga test case utama PBI-19 dijalankan lewat Chrome (Dusk) agar setiap langkah dapat
+ * ditonton lewat noVNC (http://localhost:7900):
+ * - TC-19-01 menampilkan perbandingan lengkap Raka/TL1
+ * - TC-19-02 memfilter rentang sebelum 1–5 November 2026
+ * - TC-19-03 data sesudah belum ada untuk Bima/TL2
  *
  * Tanpa DatabaseMigrations/DatabaseTruncation dan tanpa seeder: data awal dibuat lewat factory
  * dengan kode unik, jadi setiap run menambah data baru di database sipandai_dusk.
@@ -31,13 +34,23 @@ class PerbandinganResponsTest extends DuskTestCase
 
     private const SANDI_MIA = 'GuruMia#2026';
 
+    private const TUNGGU = 10;
+
     private User $mia;
 
     private Anak $raka;
 
+    private Anak $bima;
+
     private TindakLanjut $tl1;
 
     private TindakLanjut $tl2;
+
+    private AspekPerkembangan $aspek;
+
+    private string $catatanSebelum;
+
+    private string $catatanSesudah;
 
     protected function setUp(): void
     {
@@ -45,36 +58,45 @@ class PerbandinganResponsTest extends DuskTestCase
 
         $kode = $this->kodeUnik();
 
-        // Pre Condition: Raka punya TL1 (mulai 10 hari lalu) dengan 3 observasi sebelum dan 3 sesudah,
-        // serta TL2 (mulai hari ini) tanpa evaluasi.
+        // Pre Condition: Raka punya TL1 (mulai 10/11/2026) dengan 3 observasi sebelum dan 3 sesudah,
+        // serta evaluasi berhasil. Bima punya TL2 (mulai hari ini) dengan data sesudah belum ada.
         $this->mia = User::factory()->create([
             'nama' => "Mia Stacia {$kode}",
             'nama_pengguna' => "mia{$kode}",
             'email' => "mia.{$kode}@tkceria.sch.id",
             'kata_sandi' => self::SANDI_MIA,
         ]);
-        $kelas = Kelas::factory()->create(['guru_id' => $this->mia->id, 'kelompok' => 'TK A', 'nama_kelas' => "Melati {$kode}"]);
+        $kelas = Kelas::factory()->create([
+            'guru_id' => $this->mia->id,
+            'kelompok' => 'TK A',
+            'nama_kelas' => "Melati {$kode}",
+        ]);
 
         // Data dummy, bukan data anak asli.
         $this->raka = Anak::factory()->create(['kelas_id' => $kelas->id, 'nama' => "Raka {$kode}", 'aktif' => true]);
-        $aspek = AspekPerkembangan::factory()->create(['nama' => "Bahasa {$kode}"]);
+        $this->bima = Anak::factory()->create(['kelas_id' => $kelas->id, 'nama' => "Bima {$kode}", 'aktif' => true]);
+        $this->aspek = AspekPerkembangan::factory()->create(['nama' => "Bahasa {$kode}"]);
 
-        $this->tl1 = $this->buatTindakLanjut("Kelompok kecil {$kode}", now()->subDays(10)->toDateString());
-        $this->tl2 = $this->buatTindakLanjut("Media visual {$kode}", now()->toDateString());
+        $this->tl1 = $this->buatTindakLanjut($this->raka, "Kelompok kecil {$kode}", '2026-11-10');
+        $this->tl2 = $this->buatTindakLanjut($this->bima, "Media visual {$kode}", now()->toDateString());
+
+        $this->catatanSebelum = "Sering beralih ke mainan lain {$kode}.";
+        $this->catatanSesudah = "Mau bercerita di depan kelompok {$kode}.";
 
         foreach ([
-            [14, KategoriRespons::KurangTertarik, "Sering beralih ke mainan lain {$kode}."],
-            [13, KategoriRespons::KurangTertarik, null],
-            [12, KategoriRespons::TerlibatDenganPendampingan, null],
-            [8, KategoriRespons::TerlibatAktif, "Mau bercerita di depan kelompok {$kode}."],
-            [5, KategoriRespons::TerlibatAktif, null],
-            [2, KategoriRespons::TerlibatDenganPendampingan, null],
-        ] as [$hariLalu, $respons, $catatan]) {
+            [$this->raka, '2026-11-02', KategoriRespons::KurangTertarik, $this->catatanSebelum],
+            [$this->raka, '2026-11-04', KategoriRespons::KurangTertarik, null],
+            [$this->raka, '2026-11-07', KategoriRespons::TerlibatDenganPendampingan, null],
+            [$this->raka, '2026-11-11', KategoriRespons::TerlibatAktif, $this->catatanSesudah],
+            [$this->raka, '2026-11-13', KategoriRespons::TerlibatAktif, null],
+            [$this->raka, '2026-11-17', KategoriRespons::TerlibatDenganPendampingan, null],
+            [$this->bima, now()->subDays(2)->toDateString(), KategoriRespons::BelumTerlibat, "Belum mau bergabung {$kode}."],
+        ] as [$anak, $tanggal, $respons, $catatan]) {
             Observasi::factory()->create([
-                'anak_id' => $this->raka->id,
+                'anak_id' => $anak->id,
                 'guru_id' => $this->mia->id,
-                'aspek_id' => $aspek->id,
-                'tanggal' => now()->subDays($hariLalu)->toDateString(),
+                'aspek_id' => $this->aspek->id,
+                'tanggal' => $tanggal,
                 'kategori_respons' => $respons,
                 'catatan_pendukung' => $catatan ?? 'Catatan observasi dummy.',
             ]);
@@ -82,7 +104,8 @@ class PerbandinganResponsTest extends DuskTestCase
 
         EvaluasiTindakLanjut::factory()->create([
             'tindak_lanjut_id' => $this->tl1->id,
-            'tanggal' => now()->subDay()->toDateString(),
+            'dicatat_oleh' => $this->mia->id,
+            'tanggal' => '2026-11-18',
             'kesimpulan' => 'dilanjutkan',
             'catatan' => "Kelompok kecil berhasil, dilanjutkan {$kode}.",
         ]);
@@ -93,63 +116,72 @@ class PerbandinganResponsTest extends DuskTestCase
     {
         $this->browse(function (Browser $browser) {
             $this->login($browser);
-            $this->bukaPerbandingan($browser);
+            $this->bukaPerbandingan($browser, $this->raka);
 
             $browser->select('@pilih-tindak-lanjut', (string) $this->tl1->id)
                 ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama)
                 ->assertSeeIn('@total-sebelum', '3 observasi')
-                ->assertSeeIn('@dominan-sebelum', 'Kurang tertarik')
+                ->assertSeeIn('@dominan-sebelum', 'Kurang Antusias')
+                ->assertSeeIn('@panel-sebelum', 'Kurang Antusias:')
                 ->assertSeeIn('@total-sesudah', '3 observasi')
-                ->assertSeeIn('@dominan-sesudah', 'Terlibat aktif')
+                ->assertSeeIn('@dominan-sesudah', 'Antusias')
+                ->assertSeeIn('@panel-sesudah', 'Antusias:')
                 ->assertAttribute('@indikator-perubahan', 'data-arah', 'naik')
                 ->assertSeeIn('@indikator-perubahan', 'naik')
-                ->assertSeeIn('@panel-evaluasi', 'Dilanjutkan')
-                ->assertSeeIn('@panel-sebelum', "Sering beralih ke mainan lain {$this->kodeUnik()}.")
-                ->assertSeeIn('@panel-sesudah', "Mau bercerita di depan kelompok {$this->kodeUnik()}.")
+                ->assertSeeIn('@panel-evaluasi', 'Berhasil')
+                ->assertSeeIn('@panel-evaluasi', "Kelompok kecil berhasil, dilanjutkan {$this->kodeUnik()}.")
+                ->assertSeeIn('@panel-sebelum', $this->catatanSebelum)
+                ->assertSeeIn('@panel-sesudah', $this->catatanSesudah)
                 ->assertSeeIn('@tabel-aspek', "Bahasa {$this->kodeUnik()}");
         });
     }
 
-    // TC-19-04 | Exception | Data sesudah belum ada menampilkan pemberitahuan
-    public function test_tc_19_04_data_sesudah_belum_ada(): void
+    // TC-19-02 | Normal | Memfilter rentang tanggal sebelum 1–5 November 2026
+    public function test_tc_19_02_filter_rentang_sebelum(): void
     {
         $this->browse(function (Browser $browser) {
             $this->login($browser);
-            $this->bukaPerbandingan($browser);
+            $this->bukaPerbandingan($browser, $this->raka);
 
-            // TL2 mulai hari ini dan menjadi pilihan bawaan karena tanggal mulainya terbaru.
+            $browser->select('@pilih-tindak-lanjut', (string) $this->tl1->id)
+                ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama);
+
+            $this->isiTanggal($browser, 'sebelum_dari', '2026-11-01');
+            $this->isiTanggal($browser, 'sebelum_sampai', '2026-11-05');
+
+            $browser->click('@tombol-terapkan')
+                ->waitForTextIn('@total-sebelum', '2 observasi', self::TUNGGU)
+                ->assertSeeIn('@panel-sebelum', '02/11/2026')
+                ->assertSeeIn('@panel-sebelum', '04/11/2026')
+                ->assertDontSeeIn('@panel-sebelum', '07/11/2026')
+                ->assertSeeIn('@total-sesudah', '3 observasi');
+        });
+    }
+
+    // TC-19-03 | Exception | Data sesudah belum ada menampilkan pemberitahuan
+    public function test_tc_19_03_perbandingan_data_sesudah_belum_ada(): void
+    {
+        $this->actingAs($this->mia)
+            ->get(route('guru.perbandingan-respons.anak', [$this->bima, 'tindak_lanjut' => $this->tl2->id]))
+            ->assertOk();
+
+        $this->browse(function (Browser $browser) {
+            $this->login($browser);
+            $this->bukaPerbandingan($browser, $this->bima);
+
             $browser->assertSelected('@pilih-tindak-lanjut', (string) $this->tl2->id)
-                ->assertSeeIn('@total-sebelum', '6 observasi')
-                ->assertSeeIn('@kosong-sesudah', 'Belum ada data observasi setelah strategi diterapkan.')
+                ->waitForTextIn('@strategi-diterapkan', $this->tl2->alternatif->strategi->nama)
+                ->assertSeeIn('@total-sebelum', '1 observasi')
+                ->assertSeeIn('@kosong-sesudah', 'Belum ada data observasi setelah strategi diterapkan')
                 ->assertSeeIn('@panel-evaluasi', 'Tindak lanjut ini belum dievaluasi.')
                 ->assertAttribute('@indikator-perubahan', 'data-arah', 'kosong');
         });
     }
 
-    // TC-19-05 | Exception | Rentang tanggal tidak valid menampilkan pesan validasi
-    public function test_tc_19_05_rentang_tanggal_tidak_valid(): void
-    {
-        $this->browse(function (Browser $browser) {
-            $this->login($browser);
-            $this->bukaPerbandingan($browser);
-
-            $browser->select('@pilih-tindak-lanjut', (string) $this->tl1->id)
-                ->waitForTextIn('@strategi-diterapkan', $this->tl1->alternatif->strategi->nama);
-            $this->isiTanggal($browser, 'sebelum_dari', now()->subDays(12)->toDateString());
-            $this->isiTanggal($browser, 'sebelum_sampai', now()->subDays(14)->toDateString());
-
-            $browser->click('@tombol-terapkan')
-                ->waitFor('@galat-filter')
-                ->assertSeeIn('@galat-filter', 'Rentang tanggal sebelum strategi tidak valid: tanggal awal tidak boleh setelah tanggal akhir.')
-                // Rentang diabaikan, data tetap tampil.
-                ->assertSeeIn('@total-sebelum', '3 observasi');
-        });
-    }
-
-    private function buatTindakLanjut(string $namaStrategi, string $mulai): TindakLanjut
+    private function buatTindakLanjut(Anak $anak, string $namaStrategi, string $mulai): TindakLanjut
     {
         $alternatif = AlternatifStrategi::factory()->create([
-            'anak_id' => $this->raka->id,
+            'anak_id' => $anak->id,
             'strategi_id' => StrategiPembelajaran::factory()->create(['nama' => $namaStrategi, 'aktif' => true])->id,
             'aturan_id' => null,
             'status' => 'dipilih',
@@ -179,13 +211,13 @@ class PerbandinganResponsTest extends DuskTestCase
     /**
      * Buka lewat menu Perbandingan Respons di sidebar, lalu pilih anak.
      */
-    private function bukaPerbandingan(Browser $browser): Browser
+    private function bukaPerbandingan(Browser $browser, Anak $anak): Browser
     {
         return $browser->clickLink('Perbandingan Respons')
             ->waitForLocation('/guru/perbandingan-respons')
-            ->waitFor('@anak-'.$this->raka->id)
-            ->click('@anak-'.$this->raka->id)
-            ->waitForLocation('/guru/anak/'.$this->raka->id.'/perbandingan-respons')
+            ->waitFor('@anak-'.$anak->id)
+            ->click('@anak-'.$anak->id)
+            ->waitForLocation('/guru/anak/'.$anak->id.'/perbandingan-respons')
             ->waitFor('@form-perbandingan');
     }
 

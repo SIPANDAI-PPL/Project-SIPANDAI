@@ -19,11 +19,41 @@ class PerbandinganResponsService
     /** Kategori yang dihitung sebagai "terlibat" untuk indikator perubahan. */
     public const KATEGORI_TERLIBAT = ['terlibat_aktif', 'terlibat_dengan_pendampingan'];
 
+    public const LABEL_STATUS_EFEKTIVITAS = [
+        'berhasil' => 'Berhasil',
+        'dilanjutkan' => 'Berhasil',
+        'perlu_penyesuaian' => 'Perlu Penyesuaian',
+        'diubah' => 'Perlu Penyesuaian',
+        'tidak_efektif' => 'Tidak Efektif',
+        'dihentikan' => 'Tidak Efektif',
+    ];
+
     public const LABEL_KESIMPULAN = [
         'dilanjutkan' => 'Dilanjutkan',
         'diubah' => 'Diubah',
         'dihentikan' => 'Dihentikan',
     ];
+
+    /**
+     * Label kategori respons pada tampilan perbandingan (PBI-19).
+     * Enum global tetap memakai label aslinya agar fitur lain tidak berubah.
+     */
+    public const LABEL_KATEGORI = [
+        'terlibat_aktif' => 'Antusias',
+        'terlibat_dengan_pendampingan' => 'Antusias dengan pendampingan',
+        'kurang_tertarik' => 'Kurang Antusias',
+        'belum_terlibat' => 'Belum Antusias',
+    ];
+
+    public function labelKategori(KategoriRespons $kategori): string
+    {
+        return self::LABEL_KATEGORI[$kategori->value] ?? $kategori->label();
+    }
+
+    public function labelKategoriKode(string $kode): string
+    {
+        return self::LABEL_KATEGORI[$kode] ?? KategoriRespons::from($kode)->label();
+    }
 
     /**
      * $rentang berisi batas tanggal inklusif (Y-m-d) pilihan guru; null berarti tanpa batas.
@@ -118,9 +148,9 @@ class PerbandinganResponsService
             'arah' => $arah,
             'selisih' => $selisih,
             'kalimat' => match ($arah) {
-                'naik' => "Catatan respons terlibat naik {$angka} poin persen setelah strategi diterapkan.",
-                'turun' => "Catatan respons terlibat turun {$angka} poin persen setelah strategi diterapkan.",
-                default => 'Proporsi catatan respons terlibat sama sebelum dan sesudah strategi diterapkan.',
+                'naik' => "Catatan respons antusias naik {$angka} poin persen setelah strategi diterapkan.",
+                'turun' => "Catatan respons antusias turun {$angka} poin persen setelah strategi diterapkan.",
+                default => 'Proporsi catatan respons antusias sama sebelum dan sesudah strategi diterapkan.',
             },
         ];
     }
