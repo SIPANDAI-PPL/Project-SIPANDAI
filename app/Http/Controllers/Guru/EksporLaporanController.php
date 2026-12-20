@@ -17,7 +17,7 @@ use Throwable;
 class EksporLaporanController extends Controller
 {
     // Fitur: PBI-21 Ekspor Laporan PDF dan Excel
-
+    private const PESAN_AKSES_DITOLAK = 'Akses ditolak.';
     /**
      * Unduh laporan yang sudah tampil (PBI-20) sebagai PDF atau Excel.
      * Tidak membuat atau mengubah baris di tabel laporan.
@@ -28,7 +28,7 @@ class EksporLaporanController extends Controller
 
         // Aturan akses sama dengan LaporanRingkasanController::show.
         if ($laporan->guru_id !== $guru->id) {
-            abort(403, 'Akses ditolak.');
+            abort(403, self::PESAN_AKSES_DITOLAK);
         }
 
         $laporan->load(['anak.kelas', 'kelas', 'guru']);
@@ -37,12 +37,12 @@ class EksporLaporanController extends Controller
         if ($laporan->jenis === 'kelas') {
             $kelas = $laporan->kelas;
             if (! $kelas || $kelas->guru_id !== $guru->id) {
-                abort(403, 'Akses ditolak.');
+                abort(403, self::PESAN_AKSES_DITOLAK);
             }
         } else {
             $anak = $laporan->anak;
             if (! $anak || ! $anak->kelas || $anak->kelas->guru_id !== $guru->id) {
-                abort(403, 'Akses ditolak.');
+                abort(403, self::PESAN_AKSES_DITOLAK);
             }
         }
 

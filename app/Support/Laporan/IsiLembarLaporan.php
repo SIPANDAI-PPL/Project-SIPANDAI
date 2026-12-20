@@ -21,6 +21,10 @@ class IsiLembarLaporan
     /** Pemisah antarblok. Baris [] tanpa sel dilewati Laravel Excel, jadi diisi satu sel kosong. */
     private const BARIS_KOSONG = [''];
 
+    // Konstanta judul kesimpulan evaluasi
+    private const KESIMPULAN_EVALUASI = 'Kesimpulan evaluasi';
+
+
     /** Judul blok, dicetak tebal oleh LembarLaporanSheet. */
     public const JUDUL_BLOK = [
         self::JUDUL,
@@ -29,7 +33,7 @@ class IsiLembarLaporan
         'Strategi yang diterapkan',
         'Tindak lanjut',
         'Evaluasi tindak lanjut',
-        'Kesimpulan evaluasi',
+        self::KESIMPULAN_EVALUASI,
         'Ringkasan angka',
         'Sebaran respons seluruh kelas',
         'Ringkasan per anak',
@@ -71,12 +75,12 @@ class IsiLembarLaporan
 
         $evaluasi = array_merge(
             $identitas,
-            self::blok('Evaluasi tindak lanjut', ['Rencana', 'Kesimpulan evaluasi', 'Catatan evaluasi'], array_map(
+            self::blok('Evaluasi tindak lanjut', ['Rencana', self::KESIMPULAN_EVALUASI, 'Catatan evaluasi'], array_map(
                 fn (array $tl) => [self::teks($tl['rencana']), self::teks($tl['kesimpulan'] ? ucfirst($tl['kesimpulan']) : null), self::teks($tl['catatan_evaluasi'])],
                 $hasil['tindakLanjut'],
             )),
             [self::BARIS_KOSONG],
-            [['Kesimpulan evaluasi'], [self::teks($hasil['kesimpulan'])]],
+            [[self::KESIMPULAN_EVALUASI], [self::teks($hasil['kesimpulan'])]],
         );
 
         return ['Observasi' => $observasi, 'Tindak Lanjut' => $tindakLanjut, 'Evaluasi' => $evaluasi];
@@ -131,7 +135,7 @@ class IsiLembarLaporan
 
         $evaluasi = array_merge(
             $identitas,
-            [['Kesimpulan evaluasi'], [self::teks($hasil['kesimpulan'])]],
+            [[self::KESIMPULAN_EVALUASI], [self::teks($hasil['kesimpulan'])]],
             [self::BARIS_KOSONG],
             self::blok('Anak belum diobservasi', ['Anak'], array_map(
                 fn ($nama) => [self::teks($nama)],
