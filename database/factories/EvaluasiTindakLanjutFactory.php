@@ -21,11 +21,12 @@ class EvaluasiTindakLanjutFactory extends Factory
     {
         return [
             'tindak_lanjut_id' => TindakLanjut::factory(),
-            'tanggal' => fake()->dateTimeBetween('-1 month')->format('Y-m-d'),
-            // Nilai kesimpulan: dilanjutkan, diubah, dihentikan.
-            'kesimpulan' => fake()->randomElement(['dilanjutkan', 'diubah', 'dihentikan']),
-            'catatan' => fake('id_ID')->sentence(),
-            'dicatat_oleh' => User::factory(),
+            'guru_id' => User::factory(),
+            'tanggal_evaluasi' => fake()->dateTimeBetween('-1 month')->format('Y-m-d'),
+            // Nilai status efektivitas: berhasil, perlu_penyesuaian, tidak_efektif.
+            'status_efektivitas' => fake()->randomElement(array_keys(EvaluasiTindakLanjut::STATUS_EFEKTIVITAS)),
+            'catatan_evaluasi' => fake('id_ID')->sentence(),
+            'rekomendasi_lanjutan' => null,
         ];
     }
 }

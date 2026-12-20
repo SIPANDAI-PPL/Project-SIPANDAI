@@ -16,6 +16,8 @@ class TindakLanjut extends Model
 
     protected $table = 'tindak_lanjut';
 
+    public const STATUS_SUDAH_DIEVALUASI = 'Sudah Dievaluasi';
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -42,7 +44,7 @@ class TindakLanjut extends Model
      */
     public function terkunci(): bool
     {
-        return $this->status === 'selesai'
+        return in_array($this->status, ['selesai', self::STATUS_SUDAH_DIEVALUASI], true)
             || (bool) ($this->observasi_exists ?? $this->observasi()->exists())
             || (bool) ($this->evaluasi_exists ?? $this->evaluasi()->exists());
     }

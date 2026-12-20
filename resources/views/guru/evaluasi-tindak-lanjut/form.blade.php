@@ -1,7 +1,7 @@
 {{--
     PBI-18 Formulir Catat / Ubah Evaluasi Tindak Lanjut.
     Butuh: $tindakLanjut (dengan alternatif.anak.kelas, alternatif.strategi, observasi), $evaluasi (null saat catat),
-    $bisaMenyelesaikan, $ringkasanRespons (jumlah, awal, terakhir, sebaran).
+    $ringkasanRespons (jumlah, awal, terakhir, sebaran).
 --}}
 @php
     extract(require resource_path('views/guru/evaluasi-tindak-lanjut/_gaya.php'));
@@ -11,15 +11,15 @@
     $judul = $modeUbah ? 'Ubah Evaluasi Tindak Lanjut' : 'Catat Evaluasi Tindak Lanjut';
     $urlKembali = route('guru.evaluasi-tindak-lanjut.show', $tindakLanjut);
 
-    $nilaiTanggal = old('tanggal', $evaluasi?->tanggal?->toDateString() ?? now()->toDateString());
-    $nilaiKesimpulan = old('kesimpulan', $evaluasi?->kesimpulan);
-    $nilaiCatatan = old('catatan', $evaluasi?->catatan ?? '');
-    $nilaiSelesai = (bool) old('tandai_selesai', $modeUbah && $bisaMenyelesaikan && $tindakLanjut->status === 'selesai');
+    $nilaiTanggal = old('tanggal_evaluasi', $evaluasi?->tanggal_evaluasi?->toDateString() ?? now()->toDateString());
+    $nilaiStatus = old('status_efektivitas', $evaluasi?->status_efektivitas);
+    $nilaiCatatan = old('catatan_evaluasi', $evaluasi?->catatan_evaluasi ?? '');
+    $nilaiRekomendasi = old('rekomendasi_lanjutan', $evaluasi?->rekomendasi_lanjutan ?? '');
 
-    $pilihanKesimpulan = [
-        'dilanjutkan' => ['ikon' => '▷', 'warna' => 'bg-emerald-100 text-emerald-800', 'keterangan' => 'Strategi memberi hasil baik, tetap dipakai di kegiatan berikutnya.'],
-        'diubah' => ['ikon' => '↻', 'warna' => 'bg-amber-100 text-amber-800', 'keterangan' => 'Strategi perlu disesuaikan. Anda akan diarahkan memilih alternatif strategi lain.'],
-        'dihentikan' => ['ikon' => '■', 'warna' => 'bg-red-100 text-red-700', 'keterangan' => 'Strategi tidak dipakai lagi. Status tindak lanjut otomatis menjadi Selesai.'],
+    $pilihanStatus = [
+        'berhasil' => ['ikon' => '✓', 'warna' => 'bg-emerald-100 text-emerald-800', 'keterangan' => 'Strategi memberi hasil baik dan dapat dilanjutkan.'],
+        'perlu_penyesuaian' => ['ikon' => '!', 'warna' => 'bg-amber-100 text-amber-800', 'keterangan' => 'Strategi perlu disesuaikan dengan kebutuhan anak.'],
+        'tidak_efektif' => ['ikon' => '×', 'warna' => 'bg-red-100 text-red-700', 'keterangan' => 'Strategi tidak memberi perubahan yang diharapkan.'],
     ];
 
     $jumlahObservasi = $ringkasanRespons['jumlah'];
@@ -31,8 +31,8 @@
         <div>
             <h1 class="text-2xl font-semibold">{{ $judul }}</h1>
             <p class="mt-1 text-sm text-gray-600">
-                Tulis kesimpulan berdasarkan observasi lanjutan yang sudah ditautkan.
-                <span class="text-gray-400" title="{{ $keteranganBandingkan }}">Lihat perbandingan respons (segera hadir)</span>
+                Tulis hasil evaluasi berdasarkan observasi lanjutan yang sudah ditautkan.
+                <a href="{{ $urlBandingkan($tindakLanjut) }}" dusk="tautan-bandingkan" class="font-medium text-indigo-800 hover:underline">Lihat perbandingan respons</a>
             </p>
         </div>
         <div class="flex shrink-0 gap-2">
@@ -42,7 +42,7 @@
     </div>
 
     @if ($errors->any())
-        <p class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">Periksa kembali isian yang ditandai.</p>
+        <p class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert" dusk="ringkasan-galat">Periksa kembali isian yang ditandai.</p>
     @endif
 
     <form id="form-evaluasi" method="POST"
@@ -56,18 +56,18 @@
         <div class="space-y-5 {{ $kelasKartu }} p-5">
             <div class="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
                 <p class="{{ $kelasInfoLabel }} text-indigo-900">Tindak lanjut yang dievaluasi</p>
-                <p class="mt-1 font-semibold text-gray-900">{{ $anak->nama }} · {{ $anak->kelas->kelompok }} {{ $anak->kelas->nama_kelas }}</p>
-                <p class="text-sm text-gray-600">{{ $tindakLanjut->alternatif->strategi->nama }} · mulai {{ $tindakLanjut->tanggal_mulai?->format('d/m/Y') ?? '-' }} · status {{ $tindakLanjut->status }}</p>
+                <p class="mt-1 font-semibold text-gray-900">{{ $anak->nama }} — {{ $anak->kelas->kelompok }} {{ $anak->kelas->nama_kelas }}</p>
+                <p class="text-sm text-gray-600">{{ $tindakLanjut->alternatif->strategi->nama }} — mulai {{ $tindakLanjut->tanggal_mulai?->format('d/m/Y') ?? '-' }} — status {{ $tindakLanjut->status }}</p>
             </div>
 
             <div>
-                <label for="tanggal" class="{{ $kelasLabel }}">Tanggal evaluasi</label>
-                <input type="date" id="tanggal" name="tanggal" value="{{ $nilaiTanggal }}" required dusk="isi-tanggal"
+                <label for="tanggal_evaluasi" class="{{ $kelasLabel }}">Tanggal evaluasi</label>
+                <input type="date" id="tanggal_evaluasi" name="tanggal_evaluasi" value="{{ $nilaiTanggal }}" required dusk="isi-tanggal"
                     min="{{ $tindakLanjut->tanggal_mulai?->toDateString() }}" max="{{ now()->toDateString() }}"
-                    aria-describedby="keterangan-tanggal" @class([$kelasKontrol, 'sm:max-w-xs', $kelasKontrolSalah => $errors->has('tanggal')])>
+                    aria-describedby="keterangan-tanggal" @class([$kelasKontrol, 'sm:max-w-xs', $kelasKontrolSalah => $errors->has('tanggal_evaluasi')])>
                 <p id="keterangan-tanggal" class="mt-1.5 text-xs text-gray-500">Tidak boleh sebelum tanggal mulai tindak lanjut.</p>
-                @error('tanggal')
-                    <p class="{{ $kelasSalah }}">{{ $message }}</p>
+                @error('tanggal_evaluasi')
+                    <p class="{{ $kelasSalah }}" dusk="galat-tanggal">{{ $message }}</p>
                 @enderror
             </div>
 
@@ -102,82 +102,61 @@
             </div>
 
             <div>
-                <label for="catatan" class="{{ $kelasLabel }}">Catatan evaluasi <span class="font-normal text-gray-500">(opsional)</span></label>
-                <textarea id="catatan" name="catatan" rows="6" maxlength="1000" dusk="isi-catatan" aria-describedby="keterangan-catatan"
+                <label for="catatan_evaluasi" class="{{ $kelasLabel }}">Catatan evaluasi</label>
+                <textarea id="catatan_evaluasi" name="catatan_evaluasi" rows="6" maxlength="1000" dusk="isi-catatan" aria-describedby="keterangan-catatan"
                     placeholder="Tuliskan perkembangan respons anak dan rencana berikutnya."
-                    @class([$kelasKontrol, $kelasKontrolSalah => $errors->has('catatan')])>{{ $nilaiCatatan }}</textarea>
+                    @class([$kelasKontrol, $kelasKontrolSalah => $errors->has('catatan_evaluasi')])>{{ $nilaiCatatan }}</textarea>
                 <p id="keterangan-catatan" class="mt-1.5 text-xs text-gray-500"><span data-jumlah-karakter>{{ mb_strlen((string) $nilaiCatatan) }}</span>/1000 karakter.</p>
-                @error('catatan')
+                @error('catatan_evaluasi')
+                    <p class="{{ $kelasSalah }}" dusk="galat-catatan">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="rekomendasi_lanjutan" class="{{ $kelasLabel }}">Rekomendasi lanjutan <span class="font-normal text-gray-500">(opsional)</span></label>
+                <textarea id="rekomendasi_lanjutan" name="rekomendasi_lanjutan" rows="3" maxlength="1000" dusk="isi-rekomendasi"
+                    placeholder="Tuliskan saran tindak lanjut berikutnya."
+                    @class([$kelasKontrol, $kelasKontrolSalah => $errors->has('rekomendasi_lanjutan')])>{{ $nilaiRekomendasi }}</textarea>
+                @error('rekomendasi_lanjutan')
                     <p class="{{ $kelasSalah }}">{{ $message }}</p>
                 @enderror
             </div>
         </div>
 
         <div class="space-y-4 {{ $kelasKartu }} p-5">
-            <fieldset aria-describedby="keterangan-kesimpulan">
-                <legend class="text-base font-semibold text-gray-900">Kesimpulan evaluasi</legend>
-                <p id="keterangan-kesimpulan" class="mt-1 text-sm text-gray-600">Pilih satu. Kesimpulan menentukan langkah strategi berikutnya.</p>
+            <fieldset aria-describedby="keterangan-status">
+                <legend class="text-base font-semibold text-gray-900">Status efektivitas</legend>
+                <p id="keterangan-status" class="mt-1 text-sm text-gray-600">Pilih satu. Status efektivitas menentukan langkah strategi berikutnya.</p>
 
                 <div class="mt-4 space-y-3">
-                    @foreach (\App\Models\EvaluasiTindakLanjut::KESIMPULAN as $nilai => $label)
-                        <label dusk="kesimpulan-{{ $nilai }}"
+                    @foreach (\App\Models\EvaluasiTindakLanjut::STATUS_EFEKTIVITAS as $nilai => $label)
+                        <label dusk="status-{{ str_replace('_', '-', $nilai) }}"
                             class="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 hover:bg-gray-50 has-[:checked]:border-indigo-300 has-[:checked]:bg-indigo-50/60">
-                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm {{ $pilihanKesimpulan[$nilai]['warna'] }}" aria-hidden="true">{{ $pilihanKesimpulan[$nilai]['ikon'] }}</span>
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm {{ $pilihanStatus[$nilai]['warna'] }}" aria-hidden="true">{{ $pilihanStatus[$nilai]['ikon'] }}</span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-semibold text-gray-900">{{ $label }}</span>
-                                <span class="block text-xs text-gray-600">{{ $pilihanKesimpulan[$nilai]['keterangan'] }}</span>
+                                <span class="block text-xs text-gray-600">{{ $pilihanStatus[$nilai]['keterangan'] }}</span>
                             </span>
-                            <input type="radio" name="kesimpulan" value="{{ $nilai }}" required @checked($nilaiKesimpulan === $nilai)
+                            <input type="radio" name="status_efektivitas" value="{{ $nilai }}" @checked($nilaiStatus === $nilai)
                                 class="mt-1 h-4 w-4 border-gray-300 text-indigo-900 focus:ring-indigo-200">
                         </label>
                     @endforeach
                 </div>
-                @error('kesimpulan')
-                    <p class="{{ $kelasSalah }}">{{ $message }}</p>
+                @error('status_efektivitas')
+                    <p class="{{ $kelasSalah }}" dusk="galat-status">{{ $message }}</p>
                 @enderror
             </fieldset>
 
-            <p data-saran-diubah @class(['rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800', 'hidden' => $nilaiKesimpulan !== 'diubah'])>
-                Setelah menyimpan, pilih alternatif strategi lain untuk {{ $anak->nama }} di
-                <a href="{{ route('guru.alternatif-strategi.anak', $anak) }}" class="font-semibold underline">Alternatif Strategi</a>.
-            </p>
-
-            @if ($bisaMenyelesaikan)
-                <label class="flex items-start gap-3 text-sm" dusk="tandai-selesai">
-                    <input type="hidden" name="tandai_selesai" value="0">
-                    <input type="checkbox" name="tandai_selesai" value="1" @checked($nilaiSelesai) data-tandai-selesai
-                        class="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-900 focus:ring-indigo-200">
-                    <span>
-                        <span class="block font-medium text-gray-900">Tandai tindak lanjut sebagai Selesai</span>
-                        <span class="block text-xs text-gray-500">Otomatis bila memilih Dihentikan.</span>
-                    </span>
-                </label>
-            @else
-                <p class="text-xs text-gray-500">Status tindak lanjut hanya mengikuti evaluasi terbaru, jadi tidak berubah saat evaluasi ini diubah.</p>
-            @endif
-
-            <p class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">Evaluasi bisa dicatat lebih dari sekali. Riwayat evaluasi sebelumnya tetap tersimpan.</p>
+            <p class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">Setelah disimpan, status tindak lanjut menjadi <span class="font-semibold">Sudah Dievaluasi</span>.</p>
         </div>
     </form>
 
     <script>
         (() => {
-            const catatan = document.getElementById('catatan');
-            const saranDiubah = document.querySelector('[data-saran-diubah]');
-            const tandaiSelesai = document.querySelector('[data-tandai-selesai]');
-
-            catatan.addEventListener('input', () => {
+            const catatan = document.getElementById('catatan_evaluasi');
+            catatan?.addEventListener('input', () => {
                 document.querySelector('[data-jumlah-karakter]').textContent = catatan.value.length;
             });
-
-            const perbaruiKesimpulan = () => {
-                const nilai = document.querySelector('input[name="kesimpulan"]:checked')?.value;
-                saranDiubah.classList.toggle('hidden', nilai !== 'diubah');
-                if (tandaiSelesai && nilai === 'dihentikan') {
-                    tandaiSelesai.checked = true;
-                }
-            };
-            document.querySelectorAll('input[name="kesimpulan"]').forEach((radio) => radio.addEventListener('change', perbaruiKesimpulan));
         })();
     </script>
 </x-layouts.app>

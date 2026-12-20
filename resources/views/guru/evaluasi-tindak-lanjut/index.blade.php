@@ -13,7 +13,8 @@
         ['label' => 'Selesai dievaluasi', 'nilai' => $ringkasan['selesai'], 'dusk' => 'ringkasan-selesai'],
     ];
     $kelasSel = 'px-4 py-3 align-top';
-    $adaFilter = $filter['cari'] !== '' || $filter['status'] !== '' || $filter['kesimpulan'] !== '' || $filter['periode'] !== '';
+    $adaFilter = $filter['cari'] !== '' || $filter['status'] !== '' || $filter['status_efektivitas'] !== '' || $filter['periode'] !== '';
+    $statusTerkunci = ['selesai', \App\Models\TindakLanjut::STATUS_SUDAH_DIEVALUASI];
 @endphp
 <x-layouts.app title="Evaluasi Tindak Lanjut">
     @if (session('status'))
@@ -26,7 +27,7 @@
     <div class="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
             <h1 class="text-2xl font-semibold">Evaluasi Tindak Lanjut</h1>
-            <p class="mt-1 max-w-xl text-sm text-gray-600">Tautkan observasi berikutnya ke tindak lanjut, lalu catat kesimpulan apakah strategi dilanjutkan, diubah, atau dihentikan.</p>
+            <p class="mt-1 max-w-xl text-sm text-gray-600">Tautkan observasi berikutnya ke tindak lanjut, lalu catat status efektivitas strategi yang diterapkan.</p>
         </div>
 
         {{-- Filter kelas memengaruhi kartu ringkasan dan tabel. --}}
@@ -71,12 +72,12 @@
             </select>
         </div>
         <div>
-            <label for="kesimpulan" class="sr-only">Kesimpulan terakhir</label>
-            <select id="kesimpulan" name="kesimpulan" dusk="filter-kesimpulan" class="{{ $kelasKontrol }}" onchange="this.form.submit()">
-                <option value="">Kesimpulan terakhir: Semua</option>
-                <option value="belum" @selected($filter['kesimpulan'] === 'belum')>Belum dievaluasi</option>
-                @foreach (\App\Models\EvaluasiTindakLanjut::KESIMPULAN as $nilai => $label)
-                    <option value="{{ $nilai }}" @selected($filter['kesimpulan'] === $nilai)>Kesimpulan terakhir: {{ $label }}</option>
+            <label for="status_efektivitas" class="sr-only">Status efektivitas terakhir</label>
+            <select id="status_efektivitas" name="status_efektivitas" dusk="filter-status-efektivitas" class="{{ $kelasKontrol }}" onchange="this.form.submit()">
+                <option value="">Status efektivitas: Semua</option>
+                <option value="belum" @selected($filter['status_efektivitas'] === 'belum')>Belum dievaluasi</option>
+                @foreach (\App\Models\EvaluasiTindakLanjut::STATUS_EFEKTIVITAS as $nilai => $label)
+                    <option value="{{ $nilai }}" @selected($filter['status_efektivitas'] === $nilai)>Status efektivitas: {{ $label }}</option>
                 @endforeach
             </select>
         </div>
@@ -141,21 +142,21 @@
                                     @endif
                                 </td>
                                 <td class="{{ $kelasSel }}">
-                                    <span class="{{ $kelasBadge }} {{ $badgeStatus[$tindakLanjut->status] ?? $badgeStatus['selesai'] }}">{{ ucfirst($tindakLanjut->status) }}</span>
+                                    <span class="{{ $kelasBadge }} {{ $badgeStatus[$tindakLanjut->status] ?? $badgeStatus['selesai'] }}">{{ $tindakLanjut->status }}</span>
                                 </td>
                                 <td class="{{ $kelasSel }} whitespace-nowrap">{{ $tindakLanjut->tanggal_mulai?->format('d/m/Y') ?? '-' }}</td>
                                 <td class="{{ $kelasSel }} whitespace-nowrap">{{ $tindakLanjut->observasi_count }} observasi</td>
                                 <td class="{{ $kelasSel }} whitespace-nowrap">
                                     @if ($terakhir)
-                                        <span class="{{ $kelasBadge }} {{ $badgeKesimpulan[$terakhir->kesimpulan] ?? $badgeStatus['selesai'] }}">{{ $terakhir->labelKesimpulan() }}</span>
-                                        <p class="mt-1 text-xs text-gray-500">{{ $terakhir->tanggal->format('d/m/Y') }}</p>
+                                        <span class="{{ $kelasBadge }} {{ $badgeStatusEfektivitas[$terakhir->status_efektivitas] ?? $badgeStatus['selesai'] }}">{{ $terakhir->labelStatusEfektivitas() }}</span>
+                                        <p class="mt-1 text-xs text-gray-500">{{ $terakhir->tanggal_evaluasi?->format('d/m/Y') ?? '-' }}</p>
                                     @else
                                         <span class="text-gray-500">Belum dievaluasi</span>
                                     @endif
                                 </td>
                                 <td class="{{ $kelasSel }}">
                                     <div class="flex justify-end gap-2">
-                                        @if ($tindakLanjut->status === 'selesai')
+                                        @if (in_array($tindakLanjut->status, $statusTerkunci, true))
                                             <a href="{{ $urlDetail }}" dusk="lihat-detail-{{ $tindakLanjut->id }}" class="{{ $tombolKecilGaris }}">Lihat detail</a>
                                         @elseif ($tindakLanjut->observasi_count === 0)
                                             <a href="{{ route('guru.evaluasi-tindak-lanjut.create', $tindakLanjut) }}" dusk="evaluasi-{{ $tindakLanjut->id }}"
@@ -165,8 +166,9 @@
                                             <a href="{{ route('guru.evaluasi-tindak-lanjut.create', $tindakLanjut) }}" dusk="evaluasi-{{ $tindakLanjut->id }}"
                                                 aria-label="Evaluasi tindak lanjut {{ $anak->nama }}" class="{{ $tombolKecilUtama }}">Evaluasi</a>
                                         @endif
-                                        @if ($tindakLanjut->status === 'selesai' || $tindakLanjut->observasi_count > 0)
-                                            <button type="button" disabled title="{{ $keteranganBandingkan }}" class="{{ $tombolKecilGaris }} {{ $tombolNonaktif }}">Bandingkan</button>
+                                        @if (in_array($tindakLanjut->status, $statusTerkunci, true) || $tindakLanjut->observasi_count > 0)
+                                            <a href="{{ $urlBandingkan($tindakLanjut) }}" dusk="bandingkan-{{ $tindakLanjut->id }}"
+                                                aria-label="Bandingkan respons {{ $anak->nama }}" class="{{ $tombolKecilGaris }}">Bandingkan</a>
                                         @endif
                                     </div>
                                 </td>
