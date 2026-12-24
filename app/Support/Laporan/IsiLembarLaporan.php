@@ -18,12 +18,12 @@ class IsiLembarLaporan
 
     public const KOSONG = 'Belum ada data.';
 
+    public const KESIMPULAN_EVALUASI = 'Kesimpulan evaluasi';
+
+    private const RESPONS_TERBANYAK = 'Respons terbanyak';
+
     /** Pemisah antarblok. Baris [] tanpa sel dilewati Laravel Excel, jadi diisi satu sel kosong. */
     private const BARIS_KOSONG = [''];
-
-    // Konstanta judul kesimpulan evaluasi
-    private const KESIMPULAN_EVALUASI = 'Kesimpulan evaluasi';
-
 
     /** Judul blok, dicetak tebal oleh LembarLaporanSheet. */
     public const JUDUL_BLOK = [
@@ -54,12 +54,12 @@ class IsiLembarLaporan
             $identitas,
             self::blok('Pola respons per kategori', ['Kategori respons', 'Jumlah', 'Persen'], self::barisSebaran($hasil['sebaran'])),
             [self::BARIS_KOSONG],
-            self::blok('Ringkasan per aspek', ['Aspek', 'Observasi', 'Respons terbanyak'], array_map(
+            self::blok('Ringkasan per aspek', ['Aspek', 'Observasi', self::RESPONS_TERBANYAK], array_map(
                 fn (array $aspek) => [self::teks($aspek['nama']), $aspek['total'], self::teks($aspek['terbanyak'])],
                 $hasil['perAspek'],
             )),
             [self::BARIS_KOSONG],
-            self::blok('Strategi yang diterapkan', ['Strategi', 'Dipakai', 'Respons terbanyak'], array_map(
+            self::blok('Strategi yang diterapkan', ['Strategi', 'Dipakai', self::RESPONS_TERBANYAK], array_map(
                 fn (array $strategi) => [self::teks($strategi['nama']), $strategi['jumlah'], self::teks($strategi['respons_terbanyak'])],
                 $hasil['strategi'],
             )),
@@ -106,7 +106,7 @@ class IsiLembarLaporan
             [self::BARIS_KOSONG],
             self::blok('Sebaran respons seluruh kelas', ['Kategori respons', 'Jumlah', 'Persen'], self::barisSebaran($hasil['sebaran'])),
             [self::BARIS_KOSONG],
-            self::blok('Ringkasan per anak', ['Anak', 'Observasi', 'Respons terbanyak'], array_map(
+            self::blok('Ringkasan per anak', ['Anak', 'Observasi', self::RESPONS_TERBANYAK], array_map(
                 fn (array $baris) => [
                     self::teks($baris['nama']),
                     $baris['total'],
