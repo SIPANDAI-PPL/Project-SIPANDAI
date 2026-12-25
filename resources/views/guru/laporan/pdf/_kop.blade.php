@@ -16,10 +16,10 @@
     .garis { border: 0; border-top: 1.5px solid #2E2580; margin: 8px 0 12px 0; }
     table { width: 100%; border-collapse: collapse; }
     table.data th, table.data td { border: 0.5px solid #94A3B8; padding: 4px 6px; text-align: left; vertical-align: top; }
-    table.data th { background: #F1F5F9; font-weight: bold; }
+    table.data th { background: #F1F5F9; font-weight: bold; text-align: center; }
     table.identitas td { padding: 2px 0; vertical-align: top; }
     table.identitas td.label { width: 32%; color: #4E5B66; }
-    table.data .angka { text-align: right; }
+    table.data td.angka { text-align: right; }
     td.kosong { color: #64748B; font-style: italic; }
     .kesimpulan { border-left: 3px solid #2E2580; background: #F5F4FC; padding: 8px 10px; }
     .catatan { margin-top: 6px; color: #4E5B66; font-size: 9px; }
